@@ -111,7 +111,7 @@ final class TicketNotifier
 
     private static function customer(Ticket $ticket, TicketStatus $to, ?string $key = null): void
     {
-        $ticket->loadMissing(['customer', 'device', 'vendor.subscription.plan']);
+        $ticket->loadMissing(['customer', 'vendor.subscription.plan']);
         $vendor = $ticket->vendor;
         $customer = $ticket->customer;
         $plan = $vendor->subscription?->plan;
@@ -142,23 +142,23 @@ final class TicketNotifier
             'email' => $customer->email,
             'shop' => VendorSetting::current()->display_name ?: $vendor->name,
             'number' => $ticket->number,
-            'device' => $ticket->device->label,
+            'item' => $ticket->item_summary,
             'amount' => $amount === null ? '' : "{$vendor->currency} {$amount}",
-            'link' => DeviceQr::url($ticket->device),
+            'link' => TicketLinks::trackingUrl($ticket),
         ])->afterCommit();
     }
 
     /**
-     * @return array{uuid: string, number: string, device: string, shop: string, actor: string, title: string, body: string}
+     * @return array{uuid: string, number: string, item: string, shop: string, actor: string, title: string, body: string}
      */
     private static function snapshot(Ticket $ticket, User|string $actor, string $title, string $body): array
     {
-        $ticket->loadMissing(['device', 'vendor']);
+        $ticket->loadMissing(['vendor']);
 
         return [
             'uuid' => $ticket->uuid,
             'number' => $ticket->number,
-            'device' => "{$ticket->device->code} · {$ticket->device->label}",
+            'item' => $ticket->item_summary,
             'shop' => VendorSetting::current()->display_name ?: $ticket->vendor->name,
             'actor' => $actor instanceof User ? $actor->name : $actor,
             'title' => $title,

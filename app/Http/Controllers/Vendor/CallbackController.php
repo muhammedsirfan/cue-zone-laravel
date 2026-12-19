@@ -27,7 +27,7 @@ final class CallbackController extends Controller
         abort_if(VendorAccess::scope($user, VendorPermission::TicketsView) === AccessScope::None, 403);
 
         $query = CallbackRequest::query()
-            ->with(['ticket.customer', 'ticket.device', 'handler'])
+            ->with(['ticket.customer', 'handler'])
             ->whereHas('ticket', fn (Builder $tickets): Builder => VendorAccess::visibleTickets($tickets, $user));
 
         $present = fn (CallbackRequest $callback): array => [
@@ -41,7 +41,7 @@ final class CallbackController extends Controller
                 'uuid' => $callback->ticket->uuid,
                 'number' => $callback->ticket->number,
                 'status_label' => $callback->ticket->status->label(),
-                'device' => $callback->ticket->device->label,
+                'item' => $callback->ticket->item_summary,
                 'customer' => $callback->ticket->customer->name,
                 'phone' => $callback->ticket->customer->phone,
             ],

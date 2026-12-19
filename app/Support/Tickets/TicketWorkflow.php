@@ -81,10 +81,6 @@ final class TicketWorkflow
                 if ($ticket->isOpen()) {
                     self::fail('status', 'This ticket is not closed.');
                 }
-
-                if ($ticket->device->openTicket() instanceof Ticket) {
-                    self::fail('status', 'This device already has another open ticket. Close that one first.');
-                }
             } elseif (! $ticket->isOpen()) {
                 self::fail('status', 'This ticket is closed. Reopen it first.');
             }

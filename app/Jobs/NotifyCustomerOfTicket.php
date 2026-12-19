@@ -23,19 +23,19 @@ final class NotifyCustomerOfTicket implements ShouldQueue
     public int $tries = 3;
 
     /**
-     * @param  array{locale: string, status: string, template?: string, phone: ?string, email: ?string, shop: string, number: string, device: string, amount: string, link: string}  $message
+     * @param  array{locale: string, status: string, template?: string, phone: ?string, email: ?string, shop: string, number: string, item: string, amount: string, link: string}  $message
      */
     public function __construct(public readonly array $message) {}
 
     /**
-     * @param  array{locale: string, status: string, template?: string, shop: string, number: string, device: string, amount: string, link: string}  $message
+     * @param  array{locale: string, status: string, template?: string, shop: string, number: string, item: string, amount: string, link: string}  $message
      */
     public static function text(array $message): string
     {
         return Lang::get('tickets.message.'.($message['template'] ?? $message['status']), [
             'shop' => $message['shop'],
             'number' => $message['number'],
-            'device' => $message['device'],
+            'item' => $message['item'],
             'amount' => $message['amount'],
             'link' => $message['link'],
         ], $message['locale']);

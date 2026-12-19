@@ -1,12 +1,12 @@
-import { router } from "@inertiajs/react";
+import { Link, router } from "@inertiajs/react";
 import { useState } from "react";
 import { Alert, AlertDescription } from "@/components/shadcn/ui/alert";
 import { Button } from "@/components/shadcn/ui/button";
 import { Card, CardContent } from "@/components/shadcn/ui/card";
-import { XFormConditional } from "@/components/x/form/components/x-form-conditional";
 import { XFormDatePicker } from "@/components/x/form/components/x-form-date-picker";
 import { XFormDropdown } from "@/components/x/form/components/x-form-dropdown";
 import { XFormInput } from "@/components/x/form/components/x-form-input";
+import { XFormRepeater } from "@/components/x/form/components/x-form-repeater";
 import { XFormSwitch } from "@/components/x/form/components/x-form-switch";
 import { XFormTextArea } from "@/components/x/form/components/x-form-text-area";
 import { useXField } from "@/components/x/form/use-x-field";
@@ -14,76 +14,97 @@ import { XForm } from "@/components/x/form/x-form";
 import { XFormSection } from "@/components/x/form/x-form-section";
 import { XPage } from "@/components/x/page/x-page";
 import { lookup } from "@/generated/routes/vendor/customers";
-import { create, index, store } from "@/generated/routes/vendor/tickets";
+import { create, index, show, store } from "@/generated/routes/vendor/tickets";
 import {
   blankAnswers,
+  CustomField,
   type FieldSchema,
-  TemplateField,
-} from "./_components/template-field";
+} from "./_components/custom-field";
+import {
+  ItemFields,
+  type ItemValues,
+  NEW_ITEM,
+} from "./_components/item-fields";
 
 type Option = { label: string; value: string };
 
-type KnownDevice = {
+type Customer = {
   uuid: string;
-  code: string;
-  label: string;
-  customer: { name: string; phone: string; email: string | null };
-  open_ticket: string | null;
+  name: string;
+  phone: string;
+  email: string | null;
+  preferred_language: string;
+  recording_consent: boolean;
 };
 
 type Props = {
-  templates: Option[];
-  template: { uuid: string; name: string; fields: FieldSchema[] } | null;
-  device: KnownDevice | null;
+  serviceTypes: Option[];
+  serviceType: {
+    uuid: string;
+    name: string;
+    item_identifier_label: string;
+    fields: FieldSchema[];
+  } | null;
+  customer: Customer | null;
   staff: Option[];
-  canOverride: boolean;
   priorities: Option[];
+  languages: Option[];
+  maxItems: number;
 };
 
 type TicketValues = {
-  template_id: string;
-  customer: { name: string; phone: string; email: string };
-  device_id: string;
-  device: Record<string, unknown>;
-  visit: Record<string, unknown>;
-  problem: string;
+  service_type_id: string;
+  customer: {
+    name: string;
+    phone: string;
+    email: string;
+    preferred_language: string;
+    recording_consent: boolean;
+  };
+  items: ItemValues[];
+  custom_fields: Record<string, unknown>;
+  intake_note: string;
   assigned_to: string;
   expected_delivery_on: string;
   priority: string;
-  allow_second_open: boolean;
 };
 
 export default function CreateTicket({
-  templates,
-  template,
-  device,
+  serviceTypes,
+  serviceType,
+  customer,
   staff,
-  canOverride,
   priorities,
+  languages,
+  maxItems,
 }: Props) {
   const breadcrumbs = [
     { href: index.url(), label: "Tickets" },
     { label: "New ticket" },
   ];
 
-  if (template === null) {
+  if (serviceType === null) {
     return (
       <XPage breadcrumbs={breadcrumbs}>
         <p className="text-muted-foreground mb-4">What is being booked in?</p>
-        {templates.length === 0 && (
+        {serviceTypes.length === 0 && (
           <Alert>
             <AlertDescription>
-              No active service templates. Ask the Vendor Admin to add one.
+              No service types are switched on. Ask the Vendor Admin to add one.
             </AlertDescription>
           </Alert>
         )}
         <div className="grid gap-3 md:grid-cols-3">
-          {templates.map((item) => (
+          {serviceTypes.map((item) => (
             <Card
               className="hover:bg-muted cursor-pointer transition-colors"
               key={item.value}
               onClick={() =>
-                router.get(create.url({ query: { template: item.value } }))
+                router.get(
+                  create.url({
+                    query: { customer: customer?.uuid, type: item.value },
+                  })
+                )
               }
             >
               <CardContent className="font-medium">{item.label}</CardContent>
@@ -94,26 +115,29 @@ export default function CreateTicket({
     );
   }
 
-  const deviceFields = template.fields.filter(
-    (field) => field.scope === "device"
-  );
-  const visitFields = template.fields.filter(
-    (field) => field.scope === "visit"
-  );
-
   const defaults: TicketValues = {
-    allow_second_open: false,
     assigned_to: "",
-    customer: device
-      ? { ...device.customer, email: device.customer.email ?? "" }
-      : { email: "", name: "", phone: "" },
-    device: blankAnswers(template.fields, "device"),
-    device_id: device?.uuid ?? "",
+    custom_fields: blankAnswers(serviceType.fields),
+    customer: customer
+      ? {
+          email: customer.email ?? "",
+          name: customer.name,
+          phone: customer.phone,
+          preferred_language: customer.preferred_language,
+          recording_consent: customer.recording_consent,
+        }
+      : {
+          email: "",
+          name: "",
+          phone: "",
+          preferred_language: "en",
+          recording_consent: false,
+        },
     expected_delivery_on: "",
+    intake_note: "",
+    items: [{ ...NEW_ITEM }],
     priority: "normal",
-    problem: "",
-    template_id: template.uuid,
-    visit: blankAnswers(template.fields, "visit"),
+    service_type_id: serviceType.uuid,
   };
 
   return (
@@ -123,54 +147,62 @@ export default function CreateTicket({
         defaultValues={defaults}
         method="post"
         submitLabel="Raise ticket"
-        title={`New ticket · ${template.name}`}
+        title={`New ticket · ${serviceType.name}`}
         transform={(data) => ({
           ...data,
           assigned_to: data.assigned_to || null,
-          device: data.device_id ? {} : data.device,
-          device_id: data.device_id || null,
           expected_delivery_on: data.expected_delivery_on || null,
         })}
       >
         <XFormSection
-          description="Search by phone first: a returning customer's devices are offered below."
+          description="Search by phone first: a returning customer's details fill in."
           title="Customer"
         >
-          <CustomerLookup locked={device !== null} />
+          <CustomerLookup />
           <XFormInput label="Name" name="customer.name" required />
-          <XFormInput label="Email" name="customer.email" type="email" />
-        </XFormSection>
-
-        <XFormSection title="Device">
-          {device ? (
-            <p className="col-span-full text-sm">
-              {device.code} · {device.label}
-              {device.open_ticket && (
-                <span className="text-destructive ms-2">
-                  Already open on {device.open_ticket}
-                </span>
-              )}
-            </p>
-          ) : (
-            <XFormConditional
-              when={(data) => !(data as TicketValues).device_id}
-            >
-              {deviceFields.map((field) => (
-                <TemplateField field={field} key={field.uuid} />
-              ))}
-            </XFormConditional>
-          )}
-        </XFormSection>
-
-        <XFormSection title="This visit">
-          <XFormTextArea
-            label="Problem reported"
-            name="problem"
-            required
-            wrapperClassName="col-span-full"
+          <XFormInput
+            description="The tracking link is sent here."
+            label="Email"
+            name="customer.email"
+            type="email"
           />
-          {visitFields.map((field) => (
-            <TemplateField field={field} key={field.uuid} />
+          <XFormDropdown
+            label="Preferred language"
+            name="customer.preferred_language"
+            options={languages}
+          />
+          <XFormSwitch
+            label="Agrees to calls being recorded"
+            name="customer.recording_consent"
+          />
+        </XFormSection>
+
+        <XFormSection
+          description={`Everything brought in on this ticket, up to ${maxItems}. Say what is wrong with the first one.`}
+          title="Items"
+        >
+          <XFormRepeater
+            addButtonText="Add another item"
+            defaultItem={NEW_ITEM}
+            label="Items"
+            maxItems={maxItems}
+            minItems={1}
+            name="items"
+            wrapperClassName="col-span-full"
+          >
+            {(row) => (
+              <ItemFields
+                identifierLabel={serviceType.item_identifier_label}
+                prefix={`items.${row}`}
+                problemRequired={row === 0}
+              />
+            )}
+          </XFormRepeater>
+        </XFormSection>
+
+        <XFormSection title="Job">
+          {serviceType.fields.map((field) => (
+            <CustomField field={field} key={field.uuid} />
           ))}
           <XFormDropdown
             clearable
@@ -181,29 +213,36 @@ export default function CreateTicket({
           <XFormDropdown label="Priority" name="priority" options={priorities} />
           <XFormDatePicker
             futureOnly
-            label="Promised delivery"
+            label="Promised by"
             name="expected_delivery_on"
           />
-          {canOverride && (
-            <XFormSwitch
-              description="Only when this device already has an open ticket and a second job is genuinely separate."
-              label="Allow a second open ticket"
-              name="allow_second_open"
-            />
-          )}
+          <XFormTextArea
+            description="For the team only. The customer never sees it."
+            label="Intake note"
+            name="intake_note"
+            wrapperClassName="col-span-full"
+          />
         </XFormSection>
       </XForm>
     </XPage>
   );
 }
 
-type LookupDevice = { uuid: string; label: string; template: string | null };
+type Recent = {
+  uuid: string;
+  number: string;
+  item: string;
+  status_label: string;
+  open: boolean;
+};
 
-function CustomerLookup({ locked }: { locked: boolean }) {
+function CustomerLookup() {
   const phone = useXField<string>("customer.phone");
   const name = useXField<string>("customer.name");
   const email = useXField<string>("customer.email");
-  const [devices, setDevices] = useState<Option[] | null>(null);
+  const language = useXField<string>("customer.preferred_language");
+  const consent = useXField<boolean>("customer.recording_consent");
+  const [recent, setRecent] = useState<Recent[] | null>(null);
   const [searching, setSearching] = useState(false);
 
   const search = async () => {
@@ -215,24 +254,20 @@ function CustomerLookup({ locked }: { locked: boolean }) {
         { credentials: "same-origin", headers: { Accept: "application/json" } }
       );
       const { customer } = (await response.json()) as {
-        customer: {
-          name: string;
-          email: string | null;
-          devices: LookupDevice[];
-        } | null;
+        customer: (Omit<Customer, "uuid"> & { recent: Recent[] }) | null;
       };
 
       if (customer === null) {
-        setDevices([]);
+        setRecent([]);
 
         return;
       }
 
       name.setValue(customer.name);
       email.setValue(customer.email ?? "");
-      setDevices(
-        customer.devices.map(({ uuid, label }) => ({ label, value: uuid }))
-      );
+      language.setValue(customer.preferred_language);
+      consent.setValue(customer.recording_consent);
+      setRecent(customer.recent);
     } finally {
       setSearching(false);
     }
@@ -242,37 +277,40 @@ function CustomerLookup({ locked }: { locked: boolean }) {
     <>
       <div className="flex items-end gap-2">
         <XFormInput
-          disabled={locked}
           label="Phone"
           name="customer.phone"
           required
           type="tel"
           wrapperClassName="flex-1"
         />
-        {!locked && (
-          <Button
-            disabled={searching || (phone.value ?? "").length < 6}
-            onClick={search}
-            type="button"
-            variant="outline"
-          >
-            Find
-          </Button>
-        )}
+        <Button
+          disabled={searching || (phone.value ?? "").length < 6}
+          onClick={search}
+          type="button"
+          variant="outline"
+        >
+          Find
+        </Button>
       </div>
-      {devices !== null && devices.length === 0 && (
+      {recent !== null && recent.length === 0 && (
         <p className="text-muted-foreground col-span-full text-sm">
           New customer: fill in their details.
         </p>
       )}
-      {devices !== null && devices.length > 0 && (
-        <XFormDropdown
-          clearable
-          description="Pick a known device, or leave empty to book in a new one."
-          label="Their devices"
-          name="device_id"
-          options={devices}
-        />
+      {recent !== null && recent.length > 0 && (
+        <div className="col-span-full text-sm">
+          <p className="text-muted-foreground mb-1">Recent tickets</p>
+          <ul className="flex flex-col gap-1">
+            {recent.map((ticket) => (
+              <li key={ticket.uuid}>
+                <Link className="underline" href={show.url(ticket.uuid)}>
+                  {ticket.number}
+                </Link>{" "}
+                · {ticket.item} · {ticket.status_label}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </>
   );

@@ -5,22 +5,21 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Vendor;
 
 use App\Enums\VendorPermission;
+use App\Helpers\Toast;
 use App\Http\Controllers\Controller;
-use App\Models\ServiceDevice;
 use App\Models\Ticket;
 use App\Models\VendorCustomer;
-use App\Models\VendorSetting;
 use App\Support\DataTable\HasDataTable;
 use App\Support\Tenancy\VendorAccess;
-use App\Support\Tickets\DeviceQr;
-use App\Support\Tickets\TemplateForm;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Spatie\QueryBuilder\AllowedFilter;
 
-/** Customers and their devices (SRS FR-CU). */
+/** Customers and their tickets. */
 final class CustomerController extends Controller
 {
     use HasDataTable;
@@ -30,7 +29,10 @@ final class CustomerController extends Controller
         VendorAccess::authorize($request->user(), VendorPermission::Customers);
 
         return Inertia::render('vendor/customers/index', [
-            'customers' => Inertia::defer(fn (): array => $this->dataTable(VendorCustomer::query()->withCount(['devices', 'tickets']))
+            'customers' => Inertia::defer(fn (): array => $this->dataTable(VendorCustomer::query()->withCount([
+                'tickets',
+                'tickets as open_tickets_count' => fn ($query) => $query->whereNull('closed_at'),
+            ]))
                 ->allowedFilters([AllowedFilter::partial('name'), AllowedFilter::partial('phone')])
                 ->globalSearch(['name', 'phone', 'email'])
                 ->allowedSorts(['name', 'created_at'])
@@ -40,7 +42,7 @@ final class CustomerController extends Controller
                     'name' => $customer->name,
                     'phone' => $customer->phone,
                     'email' => $customer->email,
-                    'devices_count' => $customer->devices_count,
+                    'open_tickets_count' => $customer->getAttribute('open_tickets_count'),
                     'tickets_count' => $customer->tickets_count,
                 ])
                 ->toArray()),
@@ -49,89 +51,94 @@ final class CustomerController extends Controller
 
     public function show(Request $request, VendorCustomer $customer): Response
     {
-        VendorAccess::authorize($request->user(), VendorPermission::Customers);
-
-        $customer->load(['devices' => fn ($query) => $query->withCount('tickets')->latest('id')]);
-
-        return Inertia::render('vendor/customers/show', [
-            'customer' => $customer->only(['uuid', 'name', 'phone', 'email']),
-            'devices' => $customer->devices->map(fn (ServiceDevice $device): array => [
-                'uuid' => $device->uuid,
-                'code' => $device->code,
-                'label' => $device->label,
-                'serial' => $device->serial,
-                'tickets_count' => $device->tickets_count,
-            ]),
-        ]);
-    }
-
-    /** Intake lookup: who is this phone number, and which of their devices do we know? */
-    public function lookup(Request $request): JsonResponse
-    {
-        abort_unless(VendorAccess::allows($request->user(), VendorPermission::TicketsCreate), 403);
-
-        $phone = VendorCustomer::normalisePhone((string) $request->query('phone', ''));
-        $customer = mb_strlen($phone) >= 6 ? VendorCustomer::query()->with('devices')->where('phone', $phone)->first() : null;
-
-        return response()->json($customer === null ? ['customer' => null] : [
-            'customer' => [
-                'name' => $customer->name,
-                'phone' => $customer->phone,
-                'email' => $customer->email,
-                'devices' => $customer->devices->map(fn (ServiceDevice $device): array => [
-                    'uuid' => $device->uuid,
-                    'label' => "{$device->code} · {$device->label}",
-                    'template' => $device->template?->uuid,
-                ]),
-            ],
-        ]);
-    }
-
-    /** A device and its full service history, newest visit first. */
-    public function device(Request $request, ServiceDevice $device): Response
-    {
         $user = $request->user();
         VendorAccess::authorize($user, VendorPermission::Customers);
 
-        $device->load(['customer', 'template.fields']);
-        $tickets = VendorAccess::visibleTickets($device->tickets()->getQuery(), $user)->with('assignee')->latest('id')->get();
+        $tickets = VendorAccess::visibleTickets($customer->tickets()->getQuery(), $user)->with('assignee')->latest('id')->get();
 
-        return Inertia::render('vendor/devices/show', [
-            'device' => [
-                'uuid' => $device->uuid,
-                'code' => $device->code,
-                'label' => $device->label,
-                'serial' => $device->serial,
-                'details' => $device->template ? TemplateForm::display($device->template, $device->details) : [],
-                'customer' => $device->customer->only(['uuid', 'name', 'phone']),
-                'qr' => DeviceQr::present($device),
+        return Inertia::render('vendor/customers/show', [
+            'customer' => [
+                ...$customer->only(['uuid', 'name', 'phone', 'email', 'preferred_language', 'recording_consent', 'notes']),
+                'recording_consent_at' => $customer->recording_consent_at?->toIso8601String(),
             ],
             'tickets' => $tickets->map(fn (Ticket $ticket): array => [
                 'uuid' => $ticket->uuid,
                 'number' => $ticket->number,
                 'status' => $ticket->status->value,
                 'status_label' => $ticket->status->label(),
+                'item' => $ticket->item_summary,
                 'problem' => $ticket->problem,
                 'final_amount' => $ticket->final_amount,
                 'assignee' => $ticket->assignee?->name,
                 'created_at' => $ticket->created_at?->toIso8601String(),
                 'closed_at' => $ticket->closed_at?->toIso8601String(),
             ]),
+            'languages' => TicketController::languages(),
             'canCreate' => VendorAccess::allows($user, VendorPermission::TicketsCreate),
         ]);
     }
 
-    /** The printable QR sticker for the device. */
-    public function sticker(Request $request, ServiceDevice $device): Response
+    public function update(Request $request, VendorCustomer $customer): RedirectResponse
     {
-        $user = $request->user();
-        abort_unless(VendorAccess::allows($user, VendorPermission::Customers) || VendorAccess::allows($user, VendorPermission::TicketsCreate), 403);
+        VendorAccess::authorize($request->user(), VendorPermission::Customers);
 
-        $settings = VendorSetting::current();
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'phone' => ['required', 'string', 'min:6', 'max:32'],
+            'email' => ['nullable', 'email', 'max:254'],
+            'preferred_language' => ['required', Rule::in(['en', 'ar', 'hi'])],
+            'recording_consent' => ['boolean'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+        ]);
 
-        return Inertia::render('print/device-sticker', [
-            'device' => ['uuid' => $device->uuid, 'code' => $device->code, 'label' => $device->label, 'qr' => DeviceQr::present($device)],
-            'shop' => ['name' => $settings->display_name ?: $device->vendor->name, 'phone' => $settings->phone],
+        $phone = VendorCustomer::normalisePhone($data['phone']);
+        if (VendorCustomer::query()->where('phone', $phone)->whereKeyNot($customer->id)->exists()) {
+            return back()->withErrors(['phone' => 'Another customer already has this phone number.']);
+        }
+
+        $consent = (bool) ($data['recording_consent'] ?? false);
+        $customer->update([
+            ...$data,
+            'phone' => $phone,
+            'recording_consent' => $consent,
+            'recording_consent_at' => $consent ? ($customer->recording_consent_at ?? now()) : null,
+        ]);
+
+        Toast::success('Customer saved.');
+
+        return back();
+    }
+
+    /** Intake lookup: who is this phone number, and what did they bring in lately? */
+    public function lookup(Request $request): JsonResponse
+    {
+        abort_unless(VendorAccess::allows($request->user(), VendorPermission::TicketsCreate), 403);
+
+        $phone = VendorCustomer::normalisePhone((string) $request->query('phone', ''));
+        $customer = mb_strlen($phone) >= 6 ? VendorCustomer::query()->where('phone', $phone)->first() : null;
+
+        if (! $customer instanceof VendorCustomer) {
+            return response()->json(['customer' => null]);
+        }
+
+        $recent = VendorAccess::visibleTickets($customer->tickets()->getQuery(), $request->user())->latest('id')->limit(5)->get();
+
+        return response()->json([
+            'customer' => [
+                'uuid' => $customer->uuid,
+                'name' => $customer->name,
+                'phone' => $customer->phone,
+                'email' => $customer->email,
+                'preferred_language' => $customer->preferred_language,
+                'recording_consent' => $customer->recording_consent,
+                'recent' => $recent->map(fn (Ticket $ticket): array => [
+                    'uuid' => $ticket->uuid,
+                    'number' => $ticket->number,
+                    'item' => $ticket->item_summary,
+                    'status_label' => $ticket->status->label(),
+                    'open' => $ticket->isOpen(),
+                ]),
+            ],
         ]);
     }
 }

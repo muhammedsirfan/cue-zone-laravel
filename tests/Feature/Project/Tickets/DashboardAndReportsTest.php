@@ -5,7 +5,7 @@ declare(strict_types=1);
 use App\Enums\ProjectRole;
 use App\Enums\TicketStatus;
 use App\Models\Plan;
-use App\Models\ServiceTemplate;
+use App\Models\ServiceType;
 use App\Models\Subscription;
 use App\Models\Ticket;
 use App\Models\Vendor;
@@ -22,13 +22,15 @@ beforeEach(function (): void {
     $this->seed(DemoVendorSetupSeeder::class);
     $this->admin = vendorUser($this->vendor, ProjectRole::VendorAdmin);
     $this->technician = vendorUser($this->vendor, ProjectRole::VendorStaff, 'Technician');
-    $template = inVendor($this->vendor, fn () => ServiceTemplate::query()->firstOrFail());
+    $type = inVendor($this->vendor, fn () => ServiceType::query()->firstOrFail());
 
     $this->actingAs($this->admin);
-    $this->post(route('vendor.tickets.store'), intake($template, ['assigned_to' => $this->technician->uuid, 'expected_delivery_on' => now()->subDays(2)->toDateString()]));
-    $this->post(route('vendor.tickets.store'), intake($template, ['customer' => ['name' => 'Asha', 'phone' => '+919876543210', 'email' => null]]));
+    $this->post(route('vendor.tickets.store'), intake($type, ['assigned_to' => $this->technician->uuid]))->assertSessionHasNoErrors();
+    $this->post(route('vendor.tickets.store'), intake($type, ['customer' => ['name' => 'Asha', 'phone' => '+919876543210', 'email' => 'asha@example.test']]))->assertSessionHasNoErrors();
 
     [$this->late, $this->done] = inVendor($this->vendor, fn () => Ticket::query()->oldest('id')->get()->all());
+    // A promise already missed: intake refuses a past date, so set it afterwards.
+    inVendor($this->vendor, fn () => $this->late->update(['expected_delivery_on' => now()->subDays(2)->toDateString()]));
 
     advance($this->vendor, $this->done, TicketStatus::Handover, $this->admin);
     inVendor($this->vendor, fn () => TicketRecords::handover($this->done, 'Asha', '150', null, $this->admin));
@@ -51,7 +53,7 @@ it('shows a technician only their own tickets and no workload', function (): voi
             ->where('stats.workload', null)));
 });
 
-it('reports tickets and revenue for the period, by technician and template', function (): void {
+it('reports tickets and revenue for the period, by technician and service type', function (): void {
     $this->get(route('vendor.reports.index'))
         ->assertInertia(fn (Assert $page): Assert => $page->component('vendor/reports/index')
             ->where('included', true)
@@ -59,7 +61,7 @@ it('reports tickets and revenue for the period, by technician and template', fun
                 ->where('report.totals.received', 2)
                 ->where('report.totals.delivered', 1)
                 ->where('report.totals.revenue', '150.00')
-                ->where('report.templates.0', ['name' => 'Laptop Repair', 'received' => 2, 'delivered' => 1, 'revenue' => '150.00'])
+                ->where('report.serviceTypes.0', ['name' => 'Laptop repair', 'received' => 2, 'delivered' => 1, 'revenue' => '150.00'])
                 ->where('report.technicians', fn ($rows): bool => collect($rows)->firstWhere('name', $this->technician->name)['received'] === 1)));
 });
 

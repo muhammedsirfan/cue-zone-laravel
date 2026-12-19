@@ -8,6 +8,7 @@ use App\Helpers\FileHelper;
 use App\Helpers\Toast;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Vendor\SettingsRequest;
+use App\Models\Ticket;
 use App\Models\VendorSetting;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
@@ -22,9 +23,10 @@ final class SettingsController extends Controller
 
         return Inertia::render('vendor/settings/branding', [
             'settings' => [
-                ...$settings->only(['display_name', 'logo', 'brand_color', 'phone', 'email', 'address', 'tax_number', 'tax_percent', 'ticket_terms']),
+                ...$settings->only(['display_name', 'logo', 'brand_color', 'phone', 'email', 'address', 'tax_number', 'tax_percent', 'ticket_terms', 'ticket_prefix']),
                 'logo_url' => $settings->logoUrl(),
             ],
+            'prefixLocked' => Ticket::query()->exists(),
         ]);
     }
 
@@ -48,6 +50,8 @@ final class SettingsController extends Controller
             'tax_number' => $data['tax_number'] ?? null,
             'tax_percent' => $data['tax_percent'] ?? 0,
             'ticket_terms' => $data['ticket_terms'] ?? null,
+            // Numbers already handed out must keep meaning the same ticket.
+            'ticket_prefix' => Ticket::query()->exists() ? $settings->ticket_prefix : $data['ticket_prefix'],
         ]);
 
         Toast::success('Branding saved.');

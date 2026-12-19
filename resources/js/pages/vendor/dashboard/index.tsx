@@ -37,7 +37,7 @@ type Stats = {
     uuid: string;
     number: string;
     customer: string;
-    device: string;
+    item: string;
     status: string;
     status_label: string;
     assignee: string | null;
@@ -167,7 +167,7 @@ export default function VendorDashboard({ vendor, userName, stats }: Props) {
                           <TableCell>
                             {ticket.customer}
                             <div className="text-muted-foreground text-xs">
-                              {ticket.device}
+                              {ticket.item}
                             </div>
                           </TableCell>
                           <TableCell>

@@ -9,7 +9,7 @@ type Customer = {
   name: string;
   phone: string;
   email: string | null;
-  devices_count: number;
+  open_tickets_count: number;
   tickets_count: number;
 };
 
@@ -27,7 +27,7 @@ const columns: XDataTableColumn<Customer>[] = [
     header: "Email",
     id: "email",
   },
-  { enableSorting: false, header: "Devices", id: "devices_count" },
+  { enableSorting: false, header: "Open", id: "open_tickets_count" },
   { enableSorting: false, header: "Tickets", id: "tickets_count" },
 ];
 

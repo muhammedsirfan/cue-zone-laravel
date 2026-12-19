@@ -10,9 +10,9 @@ use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
-/** Gives vendors onboarded before the starter kit existed their default roles and template. */
+/** Gives vendors onboarded before the starter kit existed their default roles and service type. */
 #[Signature('vendors:starter-kit {vendor? : Vendor uuid; every vendor when omitted}')]
-#[Description('Add an industry service template to vendors that have none')]
+#[Description('Add an industry service type to vendors that have none')]
 final class InstallVendorStarterKit extends Command
 {
     public function handle(): int

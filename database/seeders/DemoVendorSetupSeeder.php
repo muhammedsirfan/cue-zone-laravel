@@ -11,7 +11,7 @@ use App\Support\Tenancy\VendorStarterKit;
 use Illuminate\Database\Seeder;
 
 /**
- * Sample roles and the starter template for every demo vendor, so tickets can be
+ * Sample roles and the starter service type for every demo vendor, so tickets can be
  * raised and assigned straight after seeding. Real vendors create their own roles.
  */
 final class DemoVendorSetupSeeder extends Seeder

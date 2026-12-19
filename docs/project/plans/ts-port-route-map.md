@@ -108,7 +108,7 @@ Status: **Done** (built and tested in Laravel), **Convert** (exists in the old L
 
 ## Build order
 
-1. **Data model to the TypeScript shape:** service types with their fields, several items per ticket, customer language and consent, the company's prefix, and a tracking token per ticket. Rework intake, the ticket page and customers on top of it.
+1. **Done (2026-12-19).** **Data model to the TypeScript shape:** service types with their fields, several items per ticket, customer language and consent, the company's prefix, and a tracking token per ticket. Rework intake, the ticket page and customers on top of it.
 2. **Staff ticket pages:** list search, printouts (receipt, estimate, label, handover note), label presets, invoices, scan.
 3. **Public:** tracking page `/t`, scan `/s`, bookings `/b`, branded sign-in `/w`, front page.
 4. **Staff extras:** dashboards per role, reports, welcome checklist, settings, step names, audit.

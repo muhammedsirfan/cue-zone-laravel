@@ -21,16 +21,15 @@ use OwenIt\Auditing\Auditable;
 use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 
 /**
- * One visit of a device. Status only changes through
+ * A job: one or more items a customer brought in. Status only changes through
  * {@see \App\Support\Tickets\TicketWorkflow}, which writes the timeline.
  *
  * @property int $id
  * @property string $uuid
  * @property int $vendor_id
  * @property string $number
- * @property int $service_device_id
  * @property int $vendor_customer_id
- * @property int $service_template_id
+ * @property int $service_type_id
  * @property TicketStatus $status
  * @property int $stage_seq
  * @property int $version
@@ -41,7 +40,12 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property ?CarbonInterface $hold_since
  * @property ?TicketResolution $resolution
  * @property string $problem
- * @property array<string, mixed>|null $visit_details
+ * @property string $item_summary
+ * @property ?string $item_identifier
+ * @property array<string, mixed>|null $custom_fields
+ * @property int $scan_version
+ * @property int $tracking_version
+ * @property ?CarbonInterface $tracking_revoked_at
  * @property ?int $assigned_to
  * @property ?int $created_by
  * @property ?string $estimated_cost
@@ -49,25 +53,18 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property ?CarbonInterface $expected_delivery_on
  * @property ?CarbonInterface $closed_at
  * @property ?CarbonInterface $created_at
- * @property-read ServiceDevice $device
  * @property-read VendorCustomer $customer
- * @property-read ServiceTemplate $template
+ * @property-read ServiceType $serviceType
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, TicketItem> $items
+ * @property-read ?Vendor $vendor
  * @property-read ?User $assignee
  * @property-read ?User $creator
  */
-#[Fillable(['number', 'service_device_id', 'vendor_customer_id', 'service_template_id', 'status', 'stage_seq', 'version', 'priority', 'on_hold', 'hold_reason', 'hold_note', 'hold_since', 'resolution', 'problem', 'visit_details', 'assigned_to', 'created_by', 'estimated_cost', 'final_amount', 'expected_delivery_on', 'closed_at'])]
+#[Fillable(['number', 'vendor_customer_id', 'service_type_id', 'status', 'stage_seq', 'version', 'priority', 'on_hold', 'hold_reason', 'hold_note', 'hold_since', 'resolution', 'problem', 'item_summary', 'item_identifier', 'custom_fields', 'scan_version', 'tracking_version', 'tracking_revoked_at', 'assigned_to', 'created_by', 'estimated_cost', 'final_amount', 'expected_delivery_on', 'closed_at'])]
 final class Ticket extends Model implements AuditableContract
 {
     /** @use HasFactory<TicketFactory> */
     use Auditable, BelongsToVendor, HasFactory, HasUuid;
-
-    /**
-     * @return BelongsTo<ServiceDevice, $this>
-     */
-    public function device(): BelongsTo
-    {
-        return $this->belongsTo(ServiceDevice::class, 'service_device_id')->withTrashed();
-    }
 
     /**
      * @return BelongsTo<VendorCustomer, $this>
@@ -78,11 +75,21 @@ final class Ticket extends Model implements AuditableContract
     }
 
     /**
-     * @return BelongsTo<ServiceTemplate, $this>
+     * @return BelongsTo<ServiceType, $this>
      */
-    public function template(): BelongsTo
+    public function serviceType(): BelongsTo
     {
-        return $this->belongsTo(ServiceTemplate::class, 'service_template_id')->withTrashed();
+        return $this->belongsTo(ServiceType::class);
+    }
+
+    /**
+     * Items still on the ticket, in the order they were added.
+     *
+     * @return HasMany<TicketItem, $this>
+     */
+    public function items(): HasMany
+    {
+        return $this->hasMany(TicketItem::class)->orderBy('position');
     }
 
     /**
@@ -229,7 +236,8 @@ final class Ticket extends Model implements AuditableContract
             'hold_since' => 'datetime',
             'priority' => TicketPriority::class,
             'resolution' => TicketResolution::class,
-            'visit_details' => 'array',
+            'custom_fields' => 'array',
+            'tracking_revoked_at' => 'datetime',
             'estimated_cost' => 'decimal:2',
             'final_amount' => 'decimal:2',
             'expected_delivery_on' => 'date',

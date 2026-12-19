@@ -18,7 +18,7 @@ type Callback = {
     uuid: string;
     number: string;
     status_label: string;
-    device: string;
+    item: string;
     customer: string;
     phone: string;
   };
@@ -48,7 +48,7 @@ function CallbackCard({ callback }: { callback: Callback }) {
             >
               {callback.ticket.number}
             </Link>{" "}
-            · {callback.ticket.device} · {callback.ticket.status_label}
+            · {callback.ticket.item} · {callback.ticket.status_label}
           </p>
           {callback.note && (
             <p className="whitespace-pre-line">{callback.note}</p>

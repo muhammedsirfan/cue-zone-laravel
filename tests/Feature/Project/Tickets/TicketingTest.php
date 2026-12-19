@@ -7,9 +7,9 @@ use App\Enums\ProjectRole;
 use App\Enums\TicketResolution;
 use App\Enums\TicketStatus;
 use App\Enums\VendorPermission;
-use App\Models\ServiceDevice;
-use App\Models\ServiceTemplate;
+use App\Models\ServiceType;
 use App\Models\Ticket;
+use App\Models\TicketItem;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Models\VendorRole;
@@ -26,40 +26,115 @@ beforeEach(function (): void {
     $this->vendor = Vendor::factory()->create();
     $this->seed(DemoVendorSetupSeeder::class);
     $this->admin = vendorUser($this->vendor, ProjectRole::VendorAdmin);
-    $this->template = inVendor($this->vendor, fn () => ServiceTemplate::query()->firstOrFail());
+    $this->type = inVendor($this->vendor, fn () => ServiceType::query()->firstOrFail());
 });
 
-it('raises a ticket, creating the customer and a QR device', function (): void {
-    $this->actingAs($this->admin)->post(route('vendor.tickets.store'), intake($this->template))->assertRedirect();
+it('raises a ticket with its items, creating the customer', function (): void {
+    $this->actingAs($this->admin)->post(route('vendor.tickets.store'), intake($this->type, [
+        'customer' => ['name' => 'Ravi Kumar', 'phone' => '+971 50 123 4567', 'email' => 'ravi@example.test', 'preferred_language' => 'ar', 'recording_consent' => true],
+        'items' => [
+            ['item_type' => 'Laptop', 'brand' => 'Dell', 'model' => 'Latitude 5420', 'identifier' => 'SN123', 'accessories' => ['Charger', 'Charger', ''], 'problem' => 'Screen flickers'],
+            ['item_type' => 'Charger', 'problem' => null],
+        ],
+        'intake_note' => 'Customer is in a hurry',
+    ]))->assertSessionHasNoErrors()->assertRedirect();
 
-    $ticket = inVendor($this->vendor, fn () => Ticket::query()->with('device', 'customer')->sole());
+    $ticket = inVendor($this->vendor, fn () => Ticket::query()->with('items', 'customer', 'events')->sole());
 
-    expect($ticket->number)->toStartWith('TKT-')
+    expect($ticket->number)->toBe('QZ-000001')
         ->and($ticket->status)->toBe(TicketStatus::Intake)
-        ->and($ticket->device->code)->toStartWith('DEV-')
-        ->and($ticket->device->serial)->toBe('SN123')
-        ->and(mb_strlen($ticket->device->qr_token))->toBe(40)
+        ->and($ticket->items)->toHaveCount(2)
+        ->and($ticket->items[0]->accessories)->toBe(['Charger'])
+        ->and($ticket->item_summary)->toBe('Laptop · Dell Latitude 5420 (+1 more)')
+        ->and($ticket->item_identifier)->toBe('SN123')
+        ->and($ticket->problem)->toBe('Screen flickers')
+        ->and($ticket->custom_fields)->toBe(['under_warranty' => false])
         ->and($ticket->customer->phone)->toBe('+971501234567')
-        ->and($ticket->visit_details['accessories'])->toBe(['Charger']);
+        ->and($ticket->customer->preferred_language)->toBe('ar')
+        ->and($ticket->customer->recording_consent_at)->not->toBeNull()
+        ->and($ticket->events->firstWhere('type', 'note')?->note)->toBe('Customer is in a hurry')
+        ->and($ticket->events->firstWhere('type', 'note')?->is_public)->toBeFalse();
 });
 
-it('validates the template fields', function (): void {
+it('numbers tickets with the shop prefix, fixed once the first ticket exists', function (): void {
+    $this->actingAs($this->admin)->put(route('vendor.settings.update'), ['brand_color' => '#112233', 'ticket_prefix' => 'AB'])->assertSessionHasNoErrors();
+    $this->post(route('vendor.tickets.store'), intake($this->type))->assertSessionHasNoErrors();
+    $this->put(route('vendor.settings.update'), ['brand_color' => '#112233', 'ticket_prefix' => 'ZZ'])->assertSessionHasNoErrors();
+    $this->post(route('vendor.tickets.store'), intake($this->type))->assertSessionHasNoErrors();
+
+    expect(inVendor($this->vendor, fn () => Ticket::query()->orderBy('id')->pluck('number')->all()))->toBe(['AB-000001', 'AB-000002']);
+});
+
+it('needs an item, a problem for the first one, and an email for a new customer', function (): void {
     $this->actingAs($this->admin)
-        ->post(route('vendor.tickets.store'), intake($this->template, ['device' => ['brand' => 'Nokia']]))
-        ->assertSessionHasErrors(['device.brand', 'device.model']);
+        ->post(route('vendor.tickets.store'), intake($this->type, [
+            'customer' => ['name' => 'New', 'phone' => '+971 55 000 1111', 'email' => ''],
+            'items' => [['item_type' => '', 'problem' => '']],
+            'expected_delivery_on' => now()->subDay()->toDateString(),
+        ]))
+        ->assertSessionHasErrors(['customer.email', 'items.0.item_type', 'items.0.problem', 'expected_delivery_on']);
+
+    $this->post(route('vendor.tickets.store'), intake($this->type, ['items' => []]))->assertSessionHasErrors('items');
+    $this->post(route('vendor.tickets.store'), intake($this->type, ['items' => array_fill(0, 11, ['item_type' => 'Phone', 'problem' => 'x'])]))->assertSessionHasErrors('items');
 });
 
-it('allows one open ticket per device unless the Vendor Admin overrides', function (): void {
-    $this->actingAs($this->admin)->post(route('vendor.tickets.store'), intake($this->template));
-    $device = inVendor($this->vendor, fn () => ServiceDevice::query()->sole());
+it('validates the service type\'s required custom fields', function (): void {
+    inVendor($this->vendor, fn () => $this->type->fields()->create(['label' => 'Odometer', 'key' => 'odometer', 'type' => 'number', 'is_required' => true, 'vendor_id' => $this->vendor->id]));
 
-    $this->post(route('vendor.tickets.store'), intake($this->template, ['device_id' => $device->uuid]))
-        ->assertSessionHasErrors('device_id');
+    $this->actingAs($this->admin)->post(route('vendor.tickets.store'), intake($this->type))->assertSessionHasErrors('custom_fields.odometer');
+    $this->post(route('vendor.tickets.store'), intake($this->type, ['custom_fields' => ['odometer' => 1200, 'stray' => 'x']]))->assertSessionHasNoErrors();
 
-    $this->post(route('vendor.tickets.store'), intake($this->template, ['device_id' => $device->uuid, 'allow_second_open' => true]))
-        ->assertSessionHasNoErrors();
+    expect(inVendor($this->vendor, fn () => Ticket::query()->sole()->custom_fields))->toBe(['odometer' => 1200]);
+});
 
-    expect(inVendor($this->vendor, fn () => Ticket::query()->count()))->toBe(2);
+it('edits items until the repair and removes them until the estimate, keeping the copy on the ticket', function (): void {
+    $this->actingAs($this->admin)->post(route('vendor.tickets.store'), intake($this->type));
+    $ticket = inVendor($this->vendor, fn () => Ticket::query()->sole());
+    $first = inVendor($this->vendor, fn () => $ticket->items()->sole());
+
+    $this->post(route('vendor.tickets.items.store', $ticket), ['item' => ['item_type' => 'Phone', 'brand' => 'Apple', 'identifier' => 'IMEI9', 'problem' => 'No sound']])->assertSessionHasNoErrors();
+    $this->delete(route('vendor.tickets.items.destroy', [$ticket, $first->uuid]))->assertSessionHasNoErrors();
+
+    $ticket->refresh();
+    expect($ticket->item_summary)->toBe('Phone · Apple')
+        ->and($ticket->item_identifier)->toBe('IMEI9')
+        ->and($ticket->problem)->toBe('No sound')
+        ->and($ticket->version)->toBe(3)
+        ->and(inVendor($this->vendor, fn () => TicketItem::query()->withTrashed()->where('ticket_id', $ticket->id)->pluck('position')->all()))->toBe([1, 2]);
+
+    $only = inVendor($this->vendor, fn () => $ticket->items()->sole());
+    $this->delete(route('vendor.tickets.items.destroy', [$ticket, $only->uuid]))->assertSessionHasErrors('item');
+    // A stale page cannot overwrite a newer change.
+    $this->put(route('vendor.tickets.items.update', [$ticket, $only->uuid]), ['item' => ['item_type' => 'Phone', 'problem' => 'x'], 'version' => 1])->assertSessionHasErrors('status');
+
+    advance($this->vendor, $ticket, TicketStatus::Estimate, $this->admin);
+    $this->post(route('vendor.tickets.items.store', $ticket), ['item' => ['item_type' => 'Case', 'problem' => null]])->assertSessionHasNoErrors();
+    $extra = inVendor($this->vendor, fn () => $ticket->items()->where('item_type', 'Case')->sole());
+    $this->delete(route('vendor.tickets.items.destroy', [$ticket, $extra->uuid]))->assertSessionHasErrors('item');
+
+    advance($this->vendor, $ticket, TicketStatus::Repair, $this->admin);
+    $this->put(route('vendor.tickets.items.update', [$ticket, $only->uuid]), ['item' => ['item_type' => 'Phone', 'problem' => 'y']])->assertSessionHasErrors('item');
+});
+
+it('refuses an item edit that leaves no problem on the ticket', function (): void {
+    $this->actingAs($this->admin)->post(route('vendor.tickets.store'), intake($this->type));
+    $ticket = inVendor($this->vendor, fn () => Ticket::query()->sole());
+    $item = inVendor($this->vendor, fn () => $ticket->items()->sole());
+
+    $this->put(route('vendor.tickets.items.update', [$ticket, $item->uuid]), ['item' => ['item_type' => 'Laptop', 'problem' => '']])->assertSessionHasErrors('item.problem');
+
+    expect($item->refresh()->problem)->toBe('Screen flickers');
+});
+
+it('only validates when the item form asks for precognition', function (): void {
+    $this->actingAs($this->admin)->post(route('vendor.tickets.store'), intake($this->type));
+    $ticket = inVendor($this->vendor, fn () => Ticket::query()->sole());
+
+    $this->withHeaders(['Precognition' => 'true'])
+        ->post(route('vendor.tickets.items.store', $ticket), ['item' => ['item_type' => 'Phone', 'problem' => 'x']])
+        ->assertNoContent();
+
+    expect(inVendor($this->vendor, fn () => $ticket->items()->count()))->toBe(1);
 });
 
 it('walks a ticket from intake to handover through the screens', function (): void {
@@ -212,7 +287,7 @@ it('lets a technician see and work only on assigned tickets', function (): void 
     $this->get(route('vendor.tickets.create'))->assertForbidden();
     $this->post(route('vendor.tickets.record', ['ticket' => $mine, 'type' => 'inspection']), ['findings' => 'ok'])->assertSessionHasNoErrors();
     $this->post(route('vendor.tickets.record', ['ticket' => $theirs, 'type' => 'inspection']), ['findings' => 'ok'])->assertForbidden();
-    $this->get(route('vendor.templates.index'))->assertForbidden();
+    $this->get(route('vendor.service-types.index'))->assertForbidden();
 });
 
 it('hides another vendor\'s tickets', function (): void {
@@ -223,21 +298,41 @@ it('hides another vendor\'s tickets', function (): void {
     $this->actingAs($this->admin)->get(route('vendor.tickets.show', $foreign))->assertNotFound();
 });
 
-it('builds a template with custom fields', function (): void {
-    $this->actingAs($this->admin)->post(route('vendor.templates.store'), [
-        'name' => 'Car Service',
+it('builds a service type with custom fields, archiving a field that is left out', function (): void {
+    $this->actingAs($this->admin)->post(route('vendor.service-types.store'), [
+        'name' => 'Car service',
         'status' => true,
         'description' => null,
+        'item_identifier_label' => 'Plate number',
         'fields' => [
-            ['label' => 'Plate number', 'type' => 'text', 'scope' => 'device', 'is_required' => true, 'options' => null, 'help' => null],
-            ['label' => 'Fuel level', 'type' => 'select', 'scope' => 'visit', 'is_required' => false, 'options' => "Empty\nHalf\nFull", 'help' => null],
+            ['label' => 'Odometer', 'type' => 'number', 'is_required' => true, 'is_public' => false, 'options' => null, 'help' => null],
+            ['label' => 'Fuel level', 'type' => 'select', 'is_required' => false, 'is_public' => true, 'options' => "Empty\nHalf\nFull", 'help' => null],
         ],
     ])->assertSessionHasNoErrors()->assertRedirect();
 
-    $template = inVendor($this->vendor, fn () => ServiceTemplate::query()->where('name', 'Car Service')->with('fields')->sole());
+    $type = inVendor($this->vendor, fn () => ServiceType::query()->where('name', 'Car service')->with('fields')->sole());
 
-    expect($template->fields->pluck('key')->all())->toBe(['plate_number', 'fuel_level'])
-        ->and($template->fields[1]->options)->toBe(['Empty', 'Half', 'Full']);
+    expect($type->key)->toBe('car_service')
+        ->and($type->item_identifier_label)->toBe('Plate number')
+        ->and($type->fields->pluck('key')->all())->toBe(['odometer', 'fuel_level'])
+        ->and($type->fields[1]->options)->toBe(['Empty', 'Half', 'Full'])
+        ->and($type->fields[1]->is_public)->toBeTrue();
+
+    $this->put(route('vendor.service-types.update', $type), [
+        'name' => 'Car service', 'status' => true, 'item_identifier_label' => 'Plate number',
+        'fields' => [['uuid' => $type->fields[1]->uuid, 'label' => 'Fuel', 'type' => 'text', 'is_required' => false, 'options' => "Empty\nFull"]],
+    ])->assertSessionHasNoErrors();
+
+    $fields = inVendor($this->vendor, fn () => $type->fields()->get());
+    expect($fields->firstWhere('key', 'odometer')->status)->toBe(0)
+        ->and($fields->firstWhere('key', 'fuel_level')->type->value)->toBe('select')
+        ->and($fields->firstWhere('key', 'fuel_level')->label)->toBe('Fuel');
+});
+
+it('keeps at least one service type switched on', function (): void {
+    $this->actingAs($this->admin)
+        ->put(route('vendor.service-types.update', $this->type), ['name' => $this->type->name, 'status' => false, 'item_identifier_label' => 'Serial number', 'fields' => []])
+        ->assertSessionHasErrors('status');
 });
 
 it('saves role permissions under their flat keys', function (): void {
@@ -283,21 +378,22 @@ it('adds staff with a vendor role, within the plan limit', function (): void {
 });
 
 it('renders every Vendor App page for the Vendor Admin', function (): void {
-    $ticket = inVendor($this->vendor, fn () => Ticket::factory()->create()->load('customer', 'device'));
+    $ticket = inVendor($this->vendor, fn () => Ticket::factory()->create()->load('customer'));
 
     $this->actingAs($this->admin);
 
     foreach ([
         route('vendor.tickets.index'),
         route('vendor.tickets.create'),
-        route('vendor.tickets.create', ['template' => $this->template->uuid]),
+        route('vendor.tickets.create', ['type' => $this->type->uuid, 'customer' => $ticket->customer->uuid]),
         route('vendor.tickets.show', $ticket),
         route('vendor.customers.index'),
         route('vendor.customers.show', $ticket->customer),
-        route('vendor.devices.show', $ticket->device),
-        route('vendor.templates.index'),
-        route('vendor.templates.create'),
-        route('vendor.templates.edit', $this->template),
+        route('vendor.tickets.receipt', $ticket),
+        route('vendor.tickets.label', $ticket),
+        route('vendor.service-types.index'),
+        route('vendor.service-types.create'),
+        route('vendor.service-types.edit', $this->type),
         route('vendor.roles.index'),
         route('vendor.staff.index'),
         route('vendor.settings.edit'),
@@ -328,8 +424,8 @@ it('shows open tickets on a board by step, with only the moves this user may mak
 
 it('keeps priority from intake and filters the list by state', function (): void {
     $this->actingAs($this->admin);
-    $this->post(route('vendor.tickets.store'), intake($this->template, ['priority' => 'urgent', 'expected_delivery_on' => now()->subDays(3)->toDateString()]))
-        ->assertSessionHasNoErrors();
+    $this->post(route('vendor.tickets.store'), intake($this->type, ['priority' => 'urgent']))->assertSessionHasNoErrors();
+    inVendor($this->vendor, fn () => Ticket::query()->sole()->update(['expected_delivery_on' => now()->subDays(3)->toDateString()]));
     inVendor($this->vendor, fn () => Ticket::factory()->create(['assigned_to' => $this->admin->id]));
 
     $filtered = fn (string $filter): Closure => fn (Assert $page): Assert => $page->loadDeferredProps(fn (Assert $reload): Assert => $reload

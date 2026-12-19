@@ -21,13 +21,20 @@ type Settings = {
   tax_number: string | null;
   tax_percent: string | null;
   ticket_terms: string | null;
+  ticket_prefix: string;
 };
 
 type Values = Omit<Settings, "logo_url"> & {
   [key: string]: string | null;
 };
 
-export default function Branding({ settings }: { settings: Settings }) {
+export default function Branding({
+  settings,
+  prefixLocked,
+}: {
+  settings: Settings;
+  prefixLocked: boolean;
+}) {
   const { logo_url: logoUrl, ...values } = settings;
 
   return (
@@ -41,7 +48,7 @@ export default function Branding({ settings }: { settings: Settings }) {
         title="Shop branding"
       >
         <XFormSection
-          description="Shown on job cards, receipts and the customer status page."
+          description="Shown on receipts, labels and the customer tracking page."
           title="Identity"
         >
           <XFormInput label="Shop name on documents" name="display_name" />
@@ -72,14 +79,25 @@ export default function Branding({ settings }: { settings: Settings }) {
             name="tax_percent"
             type="number"
           />
+          <XFormInput
+            description={
+              prefixLocked
+                ? "Fixed once the first ticket is raised."
+                : "Ticket numbers read PREFIX-000001."
+            }
+            disabled={prefixLocked}
+            label="Ticket number prefix"
+            maxLength={6}
+            name="ticket_prefix"
+          />
           <XFormTextArea
             label="Address"
             name="address"
             wrapperClassName="col-span-full"
           />
           <XFormTextArea
-            description="Printed at the bottom of every job card."
-            label="Job card terms"
+            description="Printed at the bottom of every receipt."
+            label="Receipt terms"
             name="ticket_terms"
             wrapperClassName="col-span-full"
           />

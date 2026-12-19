@@ -43,7 +43,7 @@ type Report = {
   };
   series: Row[];
   technicians: Row[];
-  templates: Row[];
+  serviceTypes: Row[];
 };
 
 type Filters = { from: string; to: string; group: "day" | "month" };
@@ -219,9 +219,9 @@ export default function Reports({ filters, included, report }: Props) {
               />
               <Breakdown
                 currency={report.totals.currency}
-                label="Template"
-                rows={report.templates}
-                title="By template"
+                label="Service type"
+                rows={report.serviceTypes}
+                title="By service type"
               />
             </div>
           </div>

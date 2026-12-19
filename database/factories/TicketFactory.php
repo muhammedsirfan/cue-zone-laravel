@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Database\Factories;
 
 use App\Enums\TicketStatus;
-use App\Models\ServiceDevice;
+use App\Models\ServiceType;
 use App\Models\Ticket;
+use App\Models\TicketItem;
+use App\Models\VendorCustomer;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -18,12 +20,27 @@ final class TicketFactory extends Factory
     public function definition(): array
     {
         return [
-            'number' => 'TKT-'.fake()->unique()->numerify('######'),
-            'service_device_id' => ServiceDevice::factory(),
-            'vendor_customer_id' => fn (array $attributes): mixed => ServiceDevice::query()->whereKey($attributes['service_device_id'])->value('vendor_customer_id'),
-            'service_template_id' => fn (array $attributes): mixed => ServiceDevice::query()->whereKey($attributes['service_device_id'])->value('service_template_id'),
+            'number' => 'QZ-'.fake()->unique()->numerify('######'),
+            'vendor_customer_id' => VendorCustomer::factory(),
+            'service_type_id' => ServiceType::factory(),
             'status' => TicketStatus::Intake,
             'problem' => fake()->sentence(),
+            'item_summary' => 'Laptop · Dell Latitude 5420',
         ];
+    }
+
+    /** Every ticket has at least one item, as intake guarantees. */
+    public function configure(): static
+    {
+        return $this->afterCreating(function (Ticket $ticket): void {
+            TicketItem::query()->create([
+                'ticket_id' => $ticket->id,
+                'position' => 1,
+                'item_type' => 'Laptop',
+                'brand' => 'Dell',
+                'model' => 'Latitude 5420',
+                'problem' => $ticket->problem,
+            ]);
+        });
     }
 }

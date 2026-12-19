@@ -15,7 +15,7 @@ use Maatwebsite\Excel\Concerns\WithTitle;
 final readonly class VendorReportExport implements Export, WithMultipleSheets
 {
     /**
-     * @param  array{totals: array<string, mixed>, series: list<array<string, mixed>>, technicians: list<array<string, mixed>>, templates: list<array<string, mixed>>}  $report
+     * @param  array{totals: array<string, mixed>, series: list<array<string, mixed>>, technicians: list<array<string, mixed>>, serviceTypes: list<array<string, mixed>>}  $report
      */
     public function __construct(private array $report) {}
 
@@ -37,7 +37,7 @@ final readonly class VendorReportExport implements Export, WithMultipleSheets
             ]),
             $this->sheet('By period', ['Period', 'Received', 'Delivered', "Revenue ({$currency})"], $this->report['series']),
             $this->sheet('By technician', ['Technician', 'Received', 'Delivered', "Revenue ({$currency})"], $this->report['technicians']),
-            $this->sheet('By template', ['Template', 'Received', 'Delivered', "Revenue ({$currency})"], $this->report['templates']),
+            $this->sheet('By service type', ['Service type', 'Received', 'Delivered', "Revenue ({$currency})"], $this->report['serviceTypes']),
         ];
     }
 

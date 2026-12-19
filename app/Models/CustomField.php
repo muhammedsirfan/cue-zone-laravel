@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Models;
 
-use App\Enums\FieldScope;
 use App\Enums\FieldType;
 use App\Traits\BelongsToVendor;
 use App\Traits\HasUuid;
@@ -13,30 +12,34 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
+ * An extra question on a ticket. Its key and type never change; archive it
+ * (status 0) instead of deleting, so old tickets keep the label.
+ *
  * @property int $id
  * @property string $uuid
  * @property int $vendor_id
- * @property int $service_template_id
+ * @property ?int $service_type_id
  * @property string $label
  * @property string $key
  * @property FieldType $type
- * @property FieldScope $scope
  * @property bool $is_required
+ * @property bool $is_public
  * @property list<string>|null $options
  * @property ?string $help
  * @property int $position
+ * @property int $status
  */
-#[Fillable(['vendor_id', 'service_template_id', 'label', 'key', 'type', 'scope', 'is_required', 'options', 'help', 'position'])]
-final class TemplateField extends Model
+#[Fillable(['vendor_id', 'service_type_id', 'label', 'key', 'type', 'is_required', 'is_public', 'options', 'help', 'position', 'status'])]
+final class CustomField extends Model
 {
     use BelongsToVendor, HasUuid;
 
     /**
-     * @return BelongsTo<ServiceTemplate, $this>
+     * @return BelongsTo<ServiceType, $this>
      */
-    public function template(): BelongsTo
+    public function serviceType(): BelongsTo
     {
-        return $this->belongsTo(ServiceTemplate::class, 'service_template_id');
+        return $this->belongsTo(ServiceType::class);
     }
 
     /**
@@ -57,8 +60,8 @@ final class TemplateField extends Model
             'key' => $this->key,
             'label' => $this->label,
             'type' => $this->type->value,
-            'scope' => $this->scope->value,
             'is_required' => $this->is_required,
+            'is_public' => $this->is_public,
             'options' => $this->options ?? [],
             'help' => $this->help,
         ];
@@ -71,10 +74,11 @@ final class TemplateField extends Model
     {
         return [
             'type' => FieldType::class,
-            'scope' => FieldScope::class,
             'is_required' => 'boolean',
+            'is_public' => 'boolean',
             'options' => 'array',
             'position' => 'integer',
+            'status' => 'integer',
         ];
     }
 }

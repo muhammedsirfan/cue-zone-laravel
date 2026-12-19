@@ -1,6 +1,5 @@
 import { Link, router } from "@inertiajs/react";
 import type { ReactNode } from "react";
-import { QrImage } from "@/components/project/qr-image";
 import { Badge } from "@/components/shadcn/ui/badge";
 import { Button } from "@/components/shadcn/ui/button";
 import {
@@ -18,18 +17,19 @@ import { useXFormSheet, XFormSheet } from "@/components/x/form/x-form-sheet";
 import { XPage } from "@/components/x/page/x-page";
 import { done as callbackDone } from "@/generated/routes/vendor/callbacks";
 import { show as showCustomer } from "@/generated/routes/vendor/customers";
-import { show as showDevice, sticker } from "@/generated/routes/vendor/devices";
 import {
   assign,
   hold,
   index,
-  jobCard,
+  label as printLabel,
   note,
+  receipt,
   release,
   transition,
 } from "@/generated/routes/vendor/tickets";
 import { formatDate, formatDateTime } from "@/lib/datetime";
 import { RecordForm, type RecordType } from "./_components/record-forms";
+import { type Item, TicketItems } from "./_components/ticket-items";
 import { type Photo, TicketPhotos } from "./_components/ticket-photos";
 import { TicketStatusBadge } from "./_components/ticket-status-badge";
 
@@ -51,7 +51,8 @@ type Ticket = {
   hold_since: string | null;
   resolution: string | null;
   problem: string;
-  template: string;
+  service_type: string;
+  item_identifier_label: string;
   estimated_cost: string | null;
   final_amount: string | null;
   expected_delivery_on: string | null;
@@ -59,15 +60,10 @@ type Ticket = {
   created_by: string | null;
   assignee: string | null;
   assigned_to: string | null;
-  visit_details: Answer[];
+  custom_fields: Answer[];
   customer: { uuid: string; name: string; phone: string; email: string | null };
-  device: {
-    uuid: string;
-    code: string;
-    label: string;
-    details: Answer[];
-    qr: { url: string; svg: string };
-  };
+  items: Item[];
+  tracking_url: string;
   currency: string | null;
 };
 
@@ -150,6 +146,8 @@ type Props = {
     hold: boolean;
     release: boolean;
     removePhotos: boolean;
+    editItems: boolean;
+    removeItems: boolean;
   };
   staff: Option[];
 };
@@ -353,7 +351,7 @@ export default function ShowTicket({
         { href: index.url(), label: "Tickets" },
         { label: ticket.number },
       ]}
-      description={`${ticket.template} · received ${formatDateTime(ticket.created_at)}${ticket.created_by ? ` by ${ticket.created_by}` : ""}`}
+      description={`${ticket.service_type} · received ${formatDateTime(ticket.created_at)}${ticket.created_by ? ` by ${ticket.created_by}` : ""}`}
     >
       <XFormSheet
         action={transition.url(ticket.uuid)}
@@ -471,6 +469,15 @@ export default function ShowTicket({
             </Card>
           )}
 
+          <TicketItems
+            canEdit={can.editItems}
+            canRemove={can.removeItems}
+            identifierLabel={ticket.item_identifier_label}
+            items={ticket.items}
+            ticketUuid={ticket.uuid}
+            version={ticket.version}
+          />
+
           <Card>
             <CardHeader>
               <CardTitle>Job</CardTitle>
@@ -479,7 +486,7 @@ export default function ShowTicket({
               <p className="whitespace-pre-line">{ticket.problem}</p>
               <Facts
                 rows={[
-                  ...ticket.visit_details,
+                  ...ticket.custom_fields,
                   {
                     label: "Estimated cost",
                     value: money(ticket.estimated_cost, ticket.currency),
@@ -543,7 +550,7 @@ export default function ShowTicket({
                       wrapperClassName="col-span-full"
                     />
                     <XFormCheckBox
-                      description="It appears on the customer's QR status page. Leave it off for internal notes."
+                      description="It appears on the customer's tracking page. Leave it off for internal notes."
                       label="Show to customer"
                       name="is_public"
                     />
@@ -611,26 +618,14 @@ export default function ShowTicket({
           </Card>
           <Card>
             <CardHeader>
-              <CardTitle>Device</CardTitle>
+              <CardTitle>Print and share</CardTitle>
             </CardHeader>
             <CardContent className="flex flex-col gap-3 text-sm">
-              <Link
-                className="font-medium underline"
-                href={showDevice.url(ticket.device.uuid)}
-              >
-                {ticket.device.code} · {ticket.device.label}
-              </Link>
-              <Facts rows={ticket.device.details} />
-              <QrImage
-                className="size-32 self-center"
-                label={ticket.device.code}
-                svg={ticket.device.qr.svg}
-              />
               <div className="flex flex-wrap gap-2">
                 <Button
                   render={
                     <a
-                      href={sticker.url(ticket.device.uuid)}
+                      href={receipt.url(ticket.uuid)}
                       rel="noopener"
                       target="_blank"
                     />
@@ -638,12 +633,12 @@ export default function ShowTicket({
                   size="sm"
                   variant="outline"
                 >
-                  Print sticker
+                  Receipt
                 </Button>
                 <Button
                   render={
                     <a
-                      href={jobCard.url(ticket.uuid)}
+                      href={printLabel.url(ticket.uuid)}
                       rel="noopener"
                       target="_blank"
                     />
@@ -651,8 +646,19 @@ export default function ShowTicket({
                   size="sm"
                   variant="outline"
                 >
-                  Job card
+                  Label
                 </Button>
+              </div>
+              <div>
+                <p className="text-muted-foreground">Customer tracking link</p>
+                <a
+                  className="break-all underline"
+                  href={ticket.tracking_url}
+                  rel="noopener"
+                  target="_blank"
+                >
+                  {ticket.tracking_url}
+                </a>
               </div>
             </CardContent>
           </Card>

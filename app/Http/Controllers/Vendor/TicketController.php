@@ -17,26 +17,28 @@ use App\Http\Requests\Vendor\StoreTicketRequest;
 use App\Http\Requests\Vendor\TransitionRequest;
 use App\Models\Approval;
 use App\Models\CallbackRequest;
+use App\Models\CustomField;
 use App\Models\Estimate;
 use App\Models\EstimateLine;
 use App\Models\Handover;
 use App\Models\Inspection;
 use App\Models\RepairEntry;
-use App\Models\ServiceDevice;
-use App\Models\ServiceTemplate;
-use App\Models\TemplateField;
+use App\Models\ServiceType;
 use App\Models\TestResult;
 use App\Models\Ticket;
 use App\Models\TicketEvent;
+use App\Models\TicketItem;
 use App\Models\TicketPhoto;
 use App\Models\User;
+use App\Models\VendorCustomer;
 use App\Models\VendorSetting;
 use App\Support\DataTable\HasDataTable;
 use App\Support\Tenancy\VendorAccess;
 use App\Support\Tenancy\VendorContext;
-use App\Support\Tickets\DeviceQr;
-use App\Support\Tickets\TemplateForm;
+use App\Support\Tickets\CustomFields;
 use App\Support\Tickets\TicketIntake;
+use App\Support\Tickets\TicketItems;
+use App\Support\Tickets\TicketLinks;
 use App\Support\Tickets\TicketRecords;
 use App\Support\Tickets\TicketWorkflow;
 use Illuminate\Database\Eloquent\Builder;
@@ -52,6 +54,14 @@ final class TicketController extends Controller
 {
     use HasDataTable;
 
+    /**
+     * @return list<array{label: string, value: string}>
+     */
+    public static function languages(): array
+    {
+        return [['label' => 'English', 'value' => 'en'], ['label' => 'Arabic', 'value' => 'ar'], ['label' => 'Hindi', 'value' => 'hi']];
+    }
+
     public function index(Request $request): Response
     {
         abort_if(VendorAccess::scope($request->user(), VendorPermission::TicketsView) === AccessScope::None, 403);
@@ -60,14 +70,15 @@ final class TicketController extends Controller
             'statuses' => TicketStatus::options(),
             'priorities' => TicketPriority::options(),
             'canCreate' => VendorAccess::allows($request->user(), VendorPermission::TicketsCreate),
-            'tickets' => Inertia::defer(fn (): array => $this->dataTable(VendorAccess::visibleTickets(Ticket::query()->with(['customer', 'device', 'assignee']), $request->user()))
+            'tickets' => Inertia::defer(fn (): array => $this->dataTable(VendorAccess::visibleTickets(Ticket::query()->with(['customer', 'assignee']), $request->user()))
                 ->allowedFilters([
                     AllowedFilter::exact('status'),
                     AllowedFilter::exact('priority'),
                     AllowedFilter::partial('number'),
                     AllowedFilter::callback('state', fn (Builder $query, mixed $value) => $this->inState($query, (array) $value)),
+                    // The search box: number, problem, item, identifier, or the customer's phone ending.
+                    AllowedFilter::callback('search', fn (Builder $query, mixed $value) => $this->search($query, (string) $value))->delimiter(''),
                 ])
-                ->globalSearch(['number', 'problem'])
                 ->allowedSorts(['number', 'created_at', 'expected_delivery_on'])
                 ->defaultSort('-created_at')
                 ->transform(fn (Ticket $ticket): array => [
@@ -75,7 +86,7 @@ final class TicketController extends Controller
                     'number' => $ticket->number,
                     'customer' => $ticket->customer->name,
                     'phone' => $ticket->customer->phone,
-                    'device' => $ticket->device->label,
+                    'item' => $ticket->item_summary,
                     'status' => $ticket->status->value,
                     'status_label' => $ticket->status->label(),
                     'priority' => $ticket->priority->value,
@@ -97,7 +108,7 @@ final class TicketController extends Controller
         abort_if(VendorAccess::scope($user, VendorPermission::TicketsView) === AccessScope::None, 403);
 
         // Capped: every card asks what blocks each of its moves.
-        $tickets = VendorAccess::visibleTickets(Ticket::query()->with(['customer', 'device', 'assignee']), $user)
+        $tickets = VendorAccess::visibleTickets(Ticket::query()->with(['customer', 'assignee']), $user)
             ->whereNull('closed_at')->oldest('id')->limit(100)->get();
         $today = $this->today();
 
@@ -112,7 +123,7 @@ final class TicketController extends Controller
                         'number' => $ticket->number,
                         'version' => $ticket->version,
                         'customer' => $ticket->customer->name,
-                        'device' => $ticket->device->label,
+                        'item' => $ticket->item_summary,
                         'assignee' => $ticket->assignee?->name,
                         'priority' => $ticket->priority->value,
                         'priority_label' => $ticket->priority->label(),
@@ -132,41 +143,36 @@ final class TicketController extends Controller
     {
         VendorAccess::authorize($request->user(), VendorPermission::TicketsCreate);
 
-        $device = $request->filled('device')
-            ? ServiceDevice::query()->with('customer')->where('uuid', $request->string('device'))->first()
-            : null;
-
-        $templateUuid = $request->string('template')->value() ?: $device?->template?->uuid;
-        $template = $templateUuid ? ServiceTemplate::query()->active()->with('fields')->where('uuid', $templateUuid)->first() : null;
+        $types = ServiceType::query()->active()->orderBy('name')->get();
+        $type = $types->firstWhere('uuid', $request->string('type')->value()) ?? ($types->count() === 1 ? $types->first() : null);
+        $customer = $request->filled('customer') ? VendorCustomer::query()->where('uuid', $request->string('customer'))->first() : null;
 
         return Inertia::render('vendor/tickets/create', [
-            'templates' => ServiceTemplate::query()->active()->orderBy('name')->get()->map(fn (ServiceTemplate $item): array => ['label' => $item->name, 'value' => $item->uuid]),
-            'template' => $template === null ? null : [
-                'uuid' => $template->uuid,
-                'name' => $template->name,
-                'fields' => $template->fields->map(fn (TemplateField $field): array => $field->toSchema()),
-            ],
-            'device' => $device === null ? null : [
-                'uuid' => $device->uuid,
-                'code' => $device->code,
-                'label' => $device->label,
-                'customer' => ['name' => $device->customer->name, 'phone' => $device->customer->phone, 'email' => $device->customer->email],
-                'open_ticket' => $device->openTicket()?->number,
-            ],
+            'serviceTypes' => $types->map(fn (ServiceType $item): array => ['label' => $item->name, 'value' => $item->uuid])->values(),
+            'serviceType' => $type instanceof ServiceType ? [
+                'uuid' => $type->uuid,
+                'name' => $type->name,
+                'item_identifier_label' => $type->item_identifier_label,
+                'fields' => $type->activeFields()->map(fn (CustomField $field): array => $field->toSchema())->values(),
+            ] : null,
+            'customer' => $customer instanceof VendorCustomer ? $this->customerPayload($customer) : null,
             'staff' => $this->staffOptions($context),
             'priorities' => TicketPriority::options(),
-            'canOverride' => VendorAccess::isVendorAdmin($request->user()),
+            'languages' => self::languages(),
+            'maxItems' => TicketItems::MAX,
+            'today' => $this->today(),
         ]);
     }
 
     public function store(StoreTicketRequest $request): RedirectResponse
     {
-        $template = $request->template();
-        abort_if(! $template instanceof ServiceTemplate, 422);
+        $type = $request->serviceType();
+        abort_if(! $type instanceof ServiceType, 422);
 
         $data = $request->validated();
-        $ticket = TicketIntake::raise($template, [
+        $ticket = TicketIntake::raise($type, [
             ...$data,
+            'items' => array_values($data['items']),
             'assigned_to' => filled($data['assigned_to'] ?? null) ? User::query()->where('uuid', $data['assigned_to'])->value('id') : null,
         ], $request->user());
 
@@ -175,12 +181,56 @@ final class TicketController extends Controller
         return to_route('vendor.tickets.show', $ticket);
     }
 
+    /** Add an item, until the repair starts. */
+    public function storeItem(Request $request, Ticket $ticket): RedirectResponse
+    {
+        $data = $request->validate([...TicketItems::rules('item'), 'version' => ['nullable', 'integer']]);
+        TicketItems::add($ticket, $data['item'], $request->user(), isset($data['version']) ? (int) $data['version'] : null);
+
+        return back();
+    }
+
+    public function updateItem(Request $request, Ticket $ticket, string $item): RedirectResponse
+    {
+        $data = $request->validate([...TicketItems::rules('item'), 'version' => ['nullable', 'integer']]);
+        TicketItems::update($ticket, $this->item($ticket, $item), $data['item'], $request->user(), isset($data['version']) ? (int) $data['version'] : null);
+
+        return back();
+    }
+
+    public function destroyItem(Request $request, Ticket $ticket, string $item): RedirectResponse
+    {
+        $version = $request->integer('version') ?: null;
+        TicketItems::remove($ticket, $this->item($ticket, $item), $request->user(), $version);
+
+        return back();
+    }
+
+    /** New answers to the custom fields, while items may still change. */
+    public function updateFields(Request $request, Ticket $ticket): RedirectResponse
+    {
+        VendorAccess::authorize($request->user(), VendorPermission::TicketsUpdate, $ticket);
+        abort_unless(TicketItems::canEdit($ticket), 422, 'This ticket can no longer change.');
+
+        $data = $request->validate([...CustomFields::rules($ticket->serviceType), 'custom_fields' => ['nullable', 'array'], 'version' => ['nullable', 'integer']]);
+
+        \Illuminate\Support\Facades\DB::transaction(function () use ($ticket, $data): void {
+            TicketWorkflow::lock($ticket);
+            TicketWorkflow::refuseStale($ticket, isset($data['version']) ? (int) $data['version'] : null);
+            $ticket->forceFill(['custom_fields' => CustomFields::answers($ticket->serviceType, $data['custom_fields'] ?? []), 'version' => $ticket->version + 1])->save();
+        });
+
+        Toast::success('Saved.');
+
+        return back();
+    }
+
     public function show(Request $request, Ticket $ticket, VendorContext $context): Response
     {
         $user = $request->user();
         VendorAccess::authorize($user, VendorPermission::TicketsView, $ticket);
 
-        $ticket->load(['customer', 'device', 'template.fields', 'assignee', 'creator', 'events.user', 'callbacks.handler', 'inspections.author', 'estimates.author', 'estimates.lines', 'approvals.author', 'repairEntries.author', 'testResults.author', 'handovers.author', 'photos']);
+        $ticket->load(['customer', 'serviceType', 'items', 'assignee', 'creator', 'events.user', 'callbacks.handler', 'inspections.author', 'estimates.author', 'estimates.lines', 'approvals.author', 'repairEntries.author', 'testResults.author', 'handovers.author', 'photos']);
 
         return Inertia::render('vendor/tickets/show', [
             'ticket' => [
@@ -198,7 +248,8 @@ final class TicketController extends Controller
                 'hold_since' => $ticket->hold_since?->toIso8601String(),
                 'resolution' => $ticket->resolution?->label(),
                 'problem' => $ticket->problem,
-                'template' => $ticket->template->name,
+                'service_type' => $ticket->serviceType->name,
+                'item_identifier_label' => $ticket->serviceType->item_identifier_label,
                 'estimated_cost' => $ticket->estimated_cost,
                 'final_amount' => $ticket->final_amount,
                 'expected_delivery_on' => $ticket->expected_delivery_on?->toDateString(),
@@ -206,15 +257,11 @@ final class TicketController extends Controller
                 'created_by' => $ticket->creator?->name,
                 'assignee' => $ticket->assignee?->name,
                 'assigned_to' => $ticket->assignee?->uuid,
-                'visit_details' => TemplateForm::display($ticket->template, $ticket->visit_details),
+                'custom_fields' => CustomFields::display($ticket->serviceType, $ticket->custom_fields),
+                'custom_values' => $ticket->custom_fields ?? (object) [],
                 'customer' => ['uuid' => $ticket->customer->uuid, 'name' => $ticket->customer->name, 'phone' => $ticket->customer->phone, 'email' => $ticket->customer->email],
-                'device' => [
-                    'uuid' => $ticket->device->uuid,
-                    'code' => $ticket->device->code,
-                    'label' => $ticket->device->label,
-                    'details' => TemplateForm::display($ticket->template, $ticket->device->details),
-                    'qr' => DeviceQr::present($ticket->device),
-                ],
+                'items' => $ticket->items->map(fn (TicketItem $item): array => $item->toPayload())->values(),
+                'tracking_url' => TicketLinks::trackingUrl($ticket),
                 'currency' => $context->vendor()?->currency,
             ],
             'timeline' => $ticket->events->map(fn (TicketEvent $event): array => [
@@ -246,11 +293,14 @@ final class TicketController extends Controller
             'moves' => array_map(fn (array $move): array => [...$move, 'to' => $move['to']->value], TicketWorkflow::availableFor($ticket, $user)),
             'forms' => $this->openForms($ticket, $user),
             'holdReasons' => HoldReason::options(),
+            'fields' => $ticket->serviceType->activeFields()->map(fn (CustomField $field): array => $field->toSchema())->values(),
             'taxPercent' => (string) VendorSetting::current()->tax_percent,
             'can' => [
                 'assign' => VendorAccess::allows($user, VendorPermission::TicketsAssign, $ticket),
                 'note' => VendorAccess::allows($user, VendorPermission::TicketsUpdate, $ticket),
                 'removePhotos' => VendorAccess::allows($user, VendorPermission::TicketsCreate, $ticket),
+                'editItems' => TicketItems::canEdit($ticket) && VendorAccess::allows($user, VendorPermission::TicketsUpdate, $ticket),
+                'removeItems' => TicketItems::canRemove($ticket) && VendorAccess::allows($user, VendorPermission::TicketsUpdate, $ticket),
                 'hold' => ! $ticket->on_hold && $ticket->isOpen() && $ticket->status->allowsHold() && VendorAccess::allows($user, VendorPermission::TicketsUpdate, $ticket),
                 'release' => $ticket->on_hold && VendorAccess::allows($user, VendorPermission::TicketsUpdate, $ticket),
             ],
@@ -258,46 +308,52 @@ final class TicketController extends Controller
         ]);
     }
 
-    /** The check-in receipt handed to the customer, with the device's QR. */
-    public function jobCard(Request $request, Ticket $ticket, VendorContext $context): Response
+    /** The check-in receipt handed to the customer, with their tracking link's QR. */
+    public function receipt(Request $request, Ticket $ticket, VendorContext $context): Response
     {
         VendorAccess::authorize($request->user(), VendorPermission::TicketsView, $ticket);
 
-        $ticket->load(['customer', 'device', 'template.fields', 'creator']);
-        $settings = VendorSetting::current();
-        $vendor = $context->vendor();
+        $ticket->load(['customer', 'serviceType', 'items', 'creator']);
 
-        return Inertia::render('print/job-card', [
+        return Inertia::render('print/receipt', [
             'ticket' => [
                 'uuid' => $ticket->uuid,
                 'number' => $ticket->number,
-                'problem' => $ticket->problem,
+                'service_type' => $ticket->serviceType->name,
+                'item_identifier_label' => $ticket->serviceType->item_identifier_label,
                 'created_at' => $ticket->created_at?->toIso8601String(),
                 'created_by' => $ticket->creator?->name,
                 'expected_delivery_on' => $ticket->expected_delivery_on?->toDateString(),
                 // The customer keeps this sheet, so a device password or PIN never goes on it.
-                'visit_details' => array_values(array_filter(
-                    TemplateForm::display($ticket->template, $ticket->visit_details),
+                'custom_fields' => array_values(array_filter(
+                    CustomFields::display($ticket->serviceType, $ticket->custom_fields),
                     fn (array $row): bool => preg_match('/password|passcode|\bpin\b/i', $row['label']) !== 1,
                 )),
                 'customer' => ['name' => $ticket->customer->name, 'phone' => $ticket->customer->phone],
-                'device' => [
-                    'code' => $ticket->device->code,
-                    'label' => $ticket->device->label,
-                    'serial' => $ticket->device->serial,
-                    'details' => TemplateForm::display($ticket->template, $ticket->device->details),
-                    'qr' => DeviceQr::present($ticket->device),
-                ],
+                'items' => $ticket->items->map(fn (TicketItem $item): array => $item->toPayload())->values(),
+                'qr' => TicketLinks::present($ticket, TicketLinks::TRACK),
             ],
-            'shop' => [
-                'name' => $settings->display_name ?: $vendor?->name,
-                'phone' => $settings->phone ?: $vendor?->phone,
-                'email' => $settings->email ?: $vendor?->email,
-                'address' => $settings->address ?: $vendor?->address,
-                'tax_number' => $settings->tax_number,
-                'logo' => $settings->logoUrl(),
-                'terms' => $settings->ticket_terms,
+            'shop' => $this->shop($context),
+        ]);
+    }
+
+    /** The label stuck on the item: its QR opens the ticket for the shop's staff only. */
+    public function label(Request $request, Ticket $ticket, VendorContext $context): Response
+    {
+        VendorAccess::authorize($request->user(), VendorPermission::TicketsView, $ticket);
+
+        $ticket->load(['customer', 'items']);
+
+        return Inertia::render('print/label', [
+            'ticket' => [
+                'uuid' => $ticket->uuid,
+                'number' => $ticket->number,
+                'customer' => $ticket->customer->name,
+                'items' => $ticket->items->map(fn (TicketItem $item): array => ['label' => $item->label(), 'identifier' => $item->identifier])->values(),
+                'created_at' => $ticket->created_at?->toIso8601String(),
+                'qr' => TicketLinks::present($ticket, TicketLinks::SCAN),
             ],
+            'shop' => ['name' => $this->shop($context)['name'], 'phone' => $this->shop($context)['phone']],
         ]);
     }
 
@@ -397,6 +453,71 @@ final class TicketController extends Controller
                 });
             }
         });
+    }
+
+    /**
+     * Ticket number, customer phone (or its last digits) or an item's identifier.
+     *
+     * @param  Builder<\Illuminate\Database\Eloquent\Model>  $query
+     */
+    private function search(Builder $query, string $value): void
+    {
+        $value = mb_trim($value);
+        if ($value === '') {
+            return;
+        }
+
+        $digits = (string) preg_replace('/\D+/', '', $value);
+
+        $query->where(function (Builder $query) use ($value, $digits): void {
+            $query->where('number', 'like', "%{$value}%")
+                ->orWhere('problem', 'like', "%{$value}%")
+                ->orWhere('item_summary', 'like', "%{$value}%")
+                ->orWhereHas('items', fn (Builder $items) => $items->where('identifier', 'like', "%{$value}%"));
+
+            if (mb_strlen($digits) >= 4) {
+                $query->orWhereHas('customer', fn (Builder $customer) => $customer->where('phone', 'like', "%{$digits}"));
+            }
+        });
+    }
+
+    private function item(Ticket $ticket, string $uuid): TicketItem
+    {
+        return $ticket->items()->where('uuid', $uuid)->firstOrFail();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function customerPayload(VendorCustomer $customer): array
+    {
+        return [
+            'uuid' => $customer->uuid,
+            'name' => $customer->name,
+            'phone' => $customer->phone,
+            'email' => $customer->email,
+            'preferred_language' => $customer->preferred_language,
+            'recording_consent' => $customer->recording_consent,
+        ];
+    }
+
+    /**
+     * @return array{name: ?string, phone: ?string, email: ?string, address: ?string, tax_number: ?string, logo: ?string, terms: ?string}
+     */
+    private function shop(VendorContext $context): array
+    {
+        $settings = VendorSetting::current();
+        $vendor = $context->vendor();
+
+        return [
+            'name' => $settings->display_name ?: $vendor?->name,
+            'phone' => $settings->phone ?: $vendor?->phone,
+            'email' => $settings->email ?: $vendor?->email,
+            'address' => $settings->address ?: $vendor?->address,
+            'tax_number' => $settings->tax_number,
+            'logo' => $settings->logoUrl(),
+            'terms' => $settings->ticket_terms,
+        ];
     }
 
     /** Today's date where the shop is. */

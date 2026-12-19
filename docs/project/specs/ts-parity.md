@@ -23,13 +23,13 @@ Status values: **Ported** (tested here), **Different** (exists in Laravel in ano
 | WL-03 | Let an admin set contact details (phone, email, address, website) shown to customers | Built | P1 Schema / P5 | Not ported |
 | WL-04 | Let an admin choose what the tracking page shows and switch it off | Built | P1 Schema / P5 | Not ported |
 | WL-05 | Let a company rename four words (item, technician, repair, ticket; singular and plural) across staff screens, emails and the tracking page | Built | P1 Schema / P5 | Not ported |
-| WL-06 | Let an admin add, rename and switch off service types (never delete; the last active one stays) | Built | P1 Schema / P5 | Not ported |
-| WL-07 | Let an admin define custom intake fields per service type (text, number, date, yes/no, choice), mark which show publicly, and switch them… | Built | P1 Schema / P5 | Not ported |
+| WL-06 | Let an admin add, rename and switch off service types (never delete; the last active one stays) | Built | P1 Schema / P5 | Ported |
+| WL-07 | Let an admin define custom intake fields per service type (text, number, date, yes/no, choice), mark which show publicly, and switch them… | Built | P1 Schema / P5 | Ported |
 | WL-08 | Let an admin rename steps, the customer-facing step text and the move buttons; keys, order and rules never change | Built | P1 Schema / P5 | Not ported |
 | WL-09 | Let an admin design labels (size, fields, QR colour and logo) with a live preview and choose a default per service type | Built | P1 Schema / P5 | Not ported |
 | WL-10 | Let a company use its own web address, app icon and branded sign-in page | Partial: branded sign-in `/w/{slug}`,… | P1 Schema / P5 | Not ported |
 | WL-11 | Let an admin add, remove and reorder steps and build a form per step | Planned | P1 Schema / P5 | Not owed (not built in TS) |
-| WL-12 | Let staff edit custom field values and item details after intake | Partial: item details editable before… | P1 Schema / P5 | Not ported |
+| WL-12 | Let staff edit custom field values and item details after intake | Partial: item details editable before… | P1 Schema / P5 | Ported |
 | WL-13 | Upload a company logo to public storage and use it as the favicon | Built (M14) | P1 Schema / P5 | Not ported |
 | WL-14 | Light and dark mode for staff | Built (M14) | P1 Schema / P5 | Not ported |
 | BL-01 | Offer the plans Basic, Standard and Premium with price bands by number of active staff, editable by the platform owner; bands may not ove… | Built (M34) | P8 Platform | Not ported |
@@ -54,22 +54,22 @@ Status values: **Ported** (tested here), **Different** (exists in Laravel in ano
 | SEC-09 | Rate-limit sign-in, tracking pages, the assistant, the API and the agent API | Built | All | Not ported |
 | SEC-10 | Forgot password: an email link to set a new password; invite and reset links land on `/account/password` | Built (M18, M33) | All | Not ported |
 | SEC-11 | Agent API keys are stored hashed, shown once, and never sent to a browser | Built | All | Not ported |
-| CU-01 | Find a customer by phone (normalised to E.164 using the company's country) and show their earlier tickets | Built | P4 Intake | Not ported |
-| CU-02 | Keep one customer per phone number per company | Built | P4 Intake | Not ported |
-| CU-03 | Record name, phone, email, preferred language (English, Arabic, Hindi) and recording consent | Built | P4 Intake | Not ported |
-| CU-04 | Let reception, manager and admin search, view and edit customers | Built | P4 Intake | Not ported |
-| TK-01 | Create a ticket from the intake form: customer, service type, items, problem, priority, expected date | Built | P4 Intake | Not ported |
-| TK-02 | Number tickets per company: prefix (default `QZ`), dash, six-digit sequence that never resets | Built | P4 Intake | Different |
-| TK-03 | Allow the prefix to change only before the first ticket exists | Built | P4 Intake | Not ported |
-| TK-04 | Require customer name, phone, service type and problem | Built | P4 Intake | Not ported |
-| TK-05 | Record per item: type, brand, model, identifier (serial or plate), problem | Built | P4 Intake | Not ported |
+| CU-01 | Find a customer by phone (normalised to E.164 using the company's country) and show their earlier tickets | Built | P4 Intake | Ported |
+| CU-02 | Keep one customer per phone number per company | Built | P4 Intake | Ported |
+| CU-03 | Record name, phone, email, preferred language (English, Arabic, Hindi) and recording consent | Built | P4 Intake | Ported |
+| CU-04 | Let reception, manager and admin search, view and edit customers | Built | P4 Intake | Ported |
+| TK-01 | Create a ticket from the intake form: customer, service type, items, problem, priority, expected date | Built | P4 Intake | Ported |
+| TK-02 | Number tickets per company: prefix (default `QZ`), dash, six-digit sequence that never resets | Built | P4 Intake | Ported |
+| TK-03 | Allow the prefix to change only before the first ticket exists | Built | P4 Intake | Ported |
+| TK-04 | Require customer name, phone, service type and problem | Built | P4 Intake | Ported |
+| TK-05 | Record per item: type, brand, model, identifier (serial or plate), problem | Built | P4 Intake | Ported |
 | TK-06 | Support priority low, normal, high, urgent (display only) | Built | P4 Intake | Ported |
 | TK-07 | Hold the expected date in the company time zone; overdue = before today and not closed; show "Due" and an overdue badge on list, board an… | Built | P4 Intake | Different |
-| TK-08 | Store custom intake fields defined for the service type | Built | P4 Intake | Not ported |
+| TK-08 | Store custom intake fields defined for the service type | Built | P4 Intake | Ported |
 | TK-09 | Let admin and manager assign and unassign a technician | Built | P4 Intake | Ported |
-| TK-10 | Fix a ticket's service type after intake | Built | P4 Intake | Not ported |
+| TK-10 | Fix a ticket's service type after intake | Built | P4 Intake | Ported |
 | TK-11 | Keep a version number that rises on each change and protects against two people editing at once | Built | P4 Intake | Ported |
-| TK-12 | Hold several items on one ticket; add, edit and remove items before Repair (remove before Estimate) | Built (M15) | P4 Intake | Not ported |
+| TK-12 | Hold several items on one ticket; add, edit and remove items before Repair (remove before Estimate) | Built (M15) | P4 Intake | Ported |
 | TK-13 | Capture the customer's signature at intake | Built (M15) | P4 Intake | Not ported |
 | TK-14 | Open the new ticket with a "Print labels" prompt | Built (M29) | P4 Intake | Not ported |
 | PH-01 | Attach photos to a ticket (kinds: intake, inspection, repair, handover, other) | Built | P4 Intake | Ported |
@@ -89,18 +89,18 @@ Status values: **Ported** (tested here), **Different** (exists in Laravel in ano
 | WF-10 | Let only the workflow module change step, hold, resolution or closed state (database trigger and architecture test) | Built | P3 Workflow | Different |
 | WF-11 | Validate every company's workflow data with a check command | Built | P3 Workflow | Not ported |
 | WF-12 | Board view: drag a ticket or pick "Move to"; offer only moves the workflow and role allow; a refused move says why | Built (M17, fix after M34) | P3 Workflow | Ported |
-| SR-01 | Record inspection findings | Built | P3 Workflow | Not ported |
-| SR-02 | Record an estimate as lines (description, quantity, unit price), subtotal, VAT at the company rate, total; revisions create new rows | Built (M17) | P3 Workflow | Not ported |
-| SR-03 | Record the approval decision on a specific estimate with who decided, when and through which channel (staff or tracking page) | Built | P3 Workflow | Not ported |
-| SR-04 | Record repair entries | Built | P3 Workflow | Not ported |
-| SR-05 | Record test results (passed or failed) with notes | Built | P3 Workflow | Not ported |
-| SR-06 | Record handover: collected-by name, time, notes | Built | P3 Workflow | Not ported |
-| SR-07 | Accept a record only on an open ticket at that record's step | Built | P3 Workflow | Not ported |
-| SR-08 | Make an old approval stop counting when the estimate changes | Built | P3 Workflow | Not ported |
+| SR-01 | Record inspection findings | Built | P3 Workflow | Ported |
+| SR-02 | Record an estimate as lines (description, quantity, unit price), subtotal, VAT at the company rate, total; revisions create new rows | Built (M17) | P3 Workflow | Ported |
+| SR-03 | Record the approval decision on a specific estimate with who decided, when and through which channel (staff or tracking page) | Built | P3 Workflow | Ported |
+| SR-04 | Record repair entries | Built | P3 Workflow | Ported |
+| SR-05 | Record test results (passed or failed) with notes | Built | P3 Workflow | Ported |
+| SR-06 | Record handover: collected-by name, time, notes | Built | P3 Workflow | Ported |
+| SR-07 | Accept a record only on an open ticket at that record's step | Built | P3 Workflow | Ported |
+| SR-08 | Make an old approval stop counting when the estimate changes | Built | P3 Workflow | Ported |
 | SR-09 | Handover checklist: tick every item by hand or by scanning its sticker before the ticket can close | Built (M17) | P3 Workflow | Not ported |
 | SR-10 | Print a receipt and a handover note (A4 or thermal); the receipt carries the tracking QR | Built | P3 Workflow | Not ported |
-| NT-01 | Add notes, internal or shared | Built | P7 Tracking | Not ported |
-| NT-02 | Hide internal notes from people without permission, from the tracking page, and from the AI assistant and agent | Built | P7 Tracking | Not ported |
+| NT-01 | Add notes, internal or shared | Built | P7 Tracking | Ported |
+| NT-02 | Hide internal notes from people without permission, from the tracking page, and from the AI assistant and agent | Built | P7 Tracking | Ported |
 | NT-03 | Let only the author correct a note, keeping the original | Built | P7 Tracking | Not ported |
 | SD-01 | Search tickets by number, phone ending or item identifier | Built | P5 Lists | Not ported |
 | SD-02 | Filter by step, technician, date range, on hold, overdue, awaiting parts, unassigned, open only; quick-list chips | Built | P5 Lists | Different |
@@ -112,15 +112,15 @@ Status values: **Ported** (tested here), **Different** (exists in Laravel in ano
 | SD-08 | A dashboard per person, chosen by permissions: front desk, my jobs, shop floor, business health, with trends and days waiting | Built (M27) | P5 Lists | Not ported |
 | SD-09 | Command bar (Ctrl/⌘ K): search tickets and customers and jump to pages, without putting a phone number in an address | Built (Q125) | P5 Lists | Not ported |
 | SD-10 | Board view of open tickets by step | Built (M17) | P5 Lists | Ported |
-| QR-01 | Give every ticket a signed QR token; the sticker carries the staff address `/s/<token>`; the customer has a separate tracking link `/t/<t… | Built | P6 QR / P7 Tracking | Not ported |
+| QR-01 | Give every ticket a signed QR token; the sticker carries the staff address `/s/<token>`; the customer has a separate tracking link `/t/<t… | Built | P6 QR / P7 Tracking | Ported |
 | QR-02 | Let staff regenerate or switch off the sticker and, separately, the tracking link | Built | P6 QR / P7 Tracking | Not ported |
-| QR-03 | A signed-in staff member with access who scans a sticker lands on the ticket; signed out, they sign in and come back | Built | P6 QR / P7 Tracking | Not ported |
-| QR-04 | Show the customer only public data: number, item summary (no serial or plate), customer-facing step, hold with a generic reason, expected… | Built | P6 QR / P7 Tracking | Not ported |
+| QR-03 | A signed-in staff member with access who scans a sticker lands on the ticket; signed out, they sign in and come back | Built | P6 QR / P7 Tracking | Ported |
+| QR-04 | Show the customer only public data: number, item summary (no serial or plate), customer-facing step, hold with a generic reason, expected… | Built | P6 QR / P7 Tracking | Ported |
 | QR-05 | Print one label per item ("Item n of N") as an exact-size PDF; choose design, size, items and copies at print time | Built | P6 QR / P7 Tracking | Not ported |
-| QR-06 | Same response for unknown, switched-off and malformed links; rate limited; noindex and no-referrer | Built | P6 QR / P7 Tracking | Not ported |
+| QR-06 | Same response for unknown, switched-off and malformed links; rate limited; noindex and no-referrer | Built | P6 QR / P7 Tracking | Ported |
 | QR-07 | Support label printers directly (ZPL, ESC/POS) | Planned | P6 QR / P7 Tracking | Not owed (not built in TS) |
 | QR-08 | Scan a sticker with the camera or a USB scanner from any staff page and open the ticket | Built | P6 QR / P7 Tracking | Not ported |
-| QR-09 | Tracking page: timeline, public notes, current estimate, approve or decline, ask for a callback, and links to the AI chat and web call wh… | Built | P6 QR / P7 Tracking | Not ported |
+| QR-09 | Tracking page: timeline, public notes, current estimate, approve or decline, ask for a callback, and links to the AI chat and web call wh… | Built | P6 QR / P7 Tracking | Different |
 | AU-01 | Keep an append-only audit log of who changed what and when, without raw phone or email | Built | P3 Workflow | Not ported |
 | AU-02 | Show a ticket timeline merging history, notes, records and photos | Built | P3 Workflow | Not ported |
 | AU-03 | Record domain events in the same transaction as the change and deliver them after commit, one dispatch at a time per process | Built (Q148) | P3 Workflow | Not ported |

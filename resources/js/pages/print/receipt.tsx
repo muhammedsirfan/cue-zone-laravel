@@ -6,23 +6,28 @@ import { formatDate, formatDateTime } from "@/lib/datetime";
 
 type Row = { label: string; value: string };
 
+type Item = {
+  uuid: string;
+  label: string;
+  identifier: string | null;
+  accessories: string[];
+  condition_notes: string | null;
+  problem: string | null;
+};
+
 type Props = {
   ticket: {
     uuid: string;
     number: string;
-    problem: string;
+    service_type: string;
+    item_identifier_label: string;
     created_at: string;
     created_by: string | null;
     expected_delivery_on: string | null;
-    visit_details: Row[];
+    custom_fields: Row[];
     customer: { name: string; phone: string };
-    device: {
-      code: string;
-      label: string;
-      serial: string | null;
-      details: Row[];
-      qr: { url: string; svg: string };
-    };
+    items: Item[];
+    qr: { url: string; svg: string };
   };
   shop: {
     name: string | null;
@@ -48,21 +53,11 @@ function Rows({ rows }: { rows: Row[] }) {
   );
 }
 
-export default function JobCard({ ticket, shop }: Props) {
-  const device: Row[] = [
-    {
-      label: "Device",
-      value: `${ticket.device.code} · ${ticket.device.label}`,
-    },
-    ...(ticket.device.serial
-      ? [{ label: "Serial", value: ticket.device.serial }]
-      : []),
-    ...ticket.device.details,
-  ];
-
+/** The check-in receipt the customer keeps; its QR is their tracking link. */
+export default function Receipt({ ticket, shop }: Props) {
   return (
     <>
-      <Head title={`Job card ${ticket.number}`} />
+      <Head title={`Receipt ${ticket.number}`} />
       <main className="mx-auto flex min-h-svh max-w-3xl flex-col gap-6 bg-white p-8 text-black">
         <Button
           className="self-end print:hidden"
@@ -91,7 +86,7 @@ export default function JobCard({ ticket, shop }: Props) {
             </div>
           </div>
           <div className="text-end text-sm">
-            <p className="text-neutral-600">Job card</p>
+            <p className="text-neutral-600">Receipt · {ticket.service_type}</p>
             <p className="text-lg font-bold">{ticket.number}</p>
             <p>{formatDateTime(ticket.created_at)}</p>
           </div>
@@ -105,16 +100,34 @@ export default function JobCard({ ticket, shop }: Props) {
                 { label: "Phone", value: ticket.customer.phone },
               ]}
             />
-            <Rows rows={device} />
-            {ticket.visit_details.length > 0 && (
-              <Rows rows={ticket.visit_details} />
-            )}
-            <div className="text-sm">
-              <p className="text-neutral-600">Reported problem</p>
-              <p className="font-medium whitespace-pre-line">
-                {ticket.problem}
-              </p>
+            <div className="flex flex-col gap-3">
+              {ticket.items.map((item) => (
+                <div className="border-s-2 ps-3 text-sm" key={item.uuid}>
+                  <p className="font-medium">{item.label}</p>
+                  {item.identifier && (
+                    <p>
+                      {ticket.item_identifier_label}: {item.identifier}
+                    </p>
+                  )}
+                  {item.problem && (
+                    <p className="whitespace-pre-line">{item.problem}</p>
+                  )}
+                  {item.condition_notes && (
+                    <p className="text-neutral-600">
+                      Condition: {item.condition_notes}
+                    </p>
+                  )}
+                  {item.accessories.length > 0 && (
+                    <p className="text-neutral-600">
+                      With: {item.accessories.join(", ")}
+                    </p>
+                  )}
+                </div>
+              ))}
             </div>
+            {ticket.custom_fields.length > 0 && (
+              <Rows rows={ticket.custom_fields} />
+            )}
             <Rows
               rows={[
                 {
@@ -130,10 +143,10 @@ export default function JobCard({ ticket, shop }: Props) {
           <div className="flex flex-col items-center gap-1 text-center text-xs">
             <QrImage
               className="size-36"
-              label={ticket.device.code}
-              svg={ticket.device.qr.svg}
+              label={`Track ${ticket.number}`}
+              svg={ticket.qr.svg}
             />
-            <p>Scan to check status</p>
+            <p>Scan to track your service</p>
           </div>
         </section>
 

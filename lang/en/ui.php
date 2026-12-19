@@ -291,7 +291,7 @@ return [
         'tickets' => 'Tickets',
         'customers' => 'Customers',
         'shop_setup' => 'Shop setup',
-        'service_templates' => 'Service templates',
+        'service_types' => 'Service types',
         'staff' => 'Staff',
         'vendor_roles' => 'Roles',
         'branding' => 'Branding',

@@ -10,8 +10,8 @@ export type FieldSchema = {
   key: string;
   label: string;
   type: string;
-  scope: "device" | "visit";
   is_required: boolean;
+  is_public: boolean;
   options: string[];
   help: string | null;
 };
@@ -23,15 +23,15 @@ const INPUT_TYPES: Record<string, "email" | "number" | "tel" | "text"> = {
   text: "text",
 };
 
-/** Renders one vendor-defined field as the matching XForm control. */
-export function TemplateField({
+/** Renders one shop-defined ticket field as the matching XForm control. */
+export function CustomField({
   field,
   disabled = false,
 }: {
   field: FieldSchema;
   disabled?: boolean;
 }) {
-  const name = `${field.scope}.${field.key}`;
+  const name = `custom_fields.${field.key}`;
   const common = {
     description: field.help ?? undefined,
     disabled,
@@ -64,17 +64,19 @@ export function TemplateField({
 
 export function blankAnswers(
   fields: FieldSchema[],
-  scope: FieldSchema["scope"]
+  current: Record<string, unknown> = {}
 ): Record<string, unknown> {
   return Object.fromEntries(
-    fields
-      .filter((field) => field.scope === scope)
-      .map((field) => {
-        if (field.type === "multiselect") {
-          return [field.key, []];
-        }
+    fields.map((field) => {
+      if (field.key in current) {
+        return [field.key, current[field.key]];
+      }
 
-        return [field.key, field.type === "checkbox" ? false : ""];
-      })
+      if (field.type === "multiselect") {
+        return [field.key, []];
+      }
+
+      return [field.key, field.type === "checkbox" ? false : ""];
+    })
   );
 }

@@ -30,6 +30,15 @@ final class SettingsRequest extends BaseFormRequest
             'tax_number' => ['nullable', 'string', 'max:64'],
             'tax_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'ticket_terms' => ['nullable', 'string', 'max:2000'],
+            'ticket_prefix' => ['required', 'string', 'min:1', 'max:6', 'regex:/^[A-Z0-9]+$/'],
         ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return ['ticket_prefix.regex' => 'Use capital letters and digits only, for example QZ.'];
     }
 }

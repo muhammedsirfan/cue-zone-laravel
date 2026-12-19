@@ -7,7 +7,7 @@ namespace App\Support\Tickets;
 use App\Enums\AccessScope;
 use App\Enums\TicketStatus;
 use App\Enums\VendorPermission;
-use App\Models\ServiceTemplate;
+use App\Models\ServiceType;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Models\Vendor;
@@ -44,12 +44,12 @@ final readonly class TicketStats
                 ->reject(fn (TicketStatus $status): bool => $status === TicketStatus::Cancelled)
                 ->map(fn (TicketStatus $status): array => ['status' => $status->value, 'label' => $status->label(), 'value' => (int) ($byStatus[$status->value] ?? 0)])
                 ->values()->all(),
-            'overdueTickets' => $overdue()->with(['customer', 'device', 'assignee'])->oldest('expected_delivery_on')->limit(10)->get()
+            'overdueTickets' => $overdue()->with(['customer', 'assignee'])->oldest('expected_delivery_on')->limit(10)->get()
                 ->map(fn (Ticket $ticket): array => [
                     'uuid' => $ticket->uuid,
                     'number' => $ticket->number,
                     'customer' => $ticket->customer->name,
-                    'device' => $ticket->device->label,
+                    'item' => $ticket->item_summary,
                     'status' => $ticket->status->value,
                     'status_label' => $ticket->status->label(),
                     'assignee' => $ticket->assignee?->name,
@@ -61,7 +61,7 @@ final readonly class TicketStats
     }
 
     /**
-     * @return array{totals: array<string, mixed>, series: list<array<string, mixed>>, technicians: list<array<string, mixed>>, templates: list<array<string, mixed>>}
+     * @return array{totals: array<string, mixed>, series: list<array<string, mixed>>, technicians: list<array<string, mixed>>, serviceTypes: list<array<string, mixed>>}
      */
     public function report(CarbonImmutable $from, CarbonImmutable $to, string $group): array
     {
@@ -99,7 +99,7 @@ final readonly class TicketStats
             ],
             'series' => array_values($series),
             'technicians' => $this->breakdown($received, $delivered, 'assigned_to', fn (array $ids): array => User::query()->whereIn('id', $ids)->pluck('name', 'id')->all(), 'Unassigned'),
-            'templates' => $this->breakdown($received, $delivered, 'service_template_id', fn (array $ids): array => ServiceTemplate::query()->withTrashed()->whereIn('id', $ids)->pluck('name', 'id')->all(), '—'),
+            'serviceTypes' => $this->breakdown($received, $delivered, 'service_type_id', fn (array $ids): array => ServiceType::query()->whereIn('id', $ids)->pluck('name', 'id')->all(), '—'),
         ];
     }
 

@@ -7,7 +7,7 @@ import { XFormTextArea } from "@/components/x/form/components/x-form-text-area";
 import { XForm } from "@/components/x/form/x-form";
 import { XFormSection } from "@/components/x/form/x-form-section";
 import { XPage } from "@/components/x/page/x-page";
-import { index, store, update } from "@/generated/routes/vendor/templates";
+import { index, store, update } from "@/generated/routes/vendor/service-types";
 
 type Option = { label: string; value: string };
 
@@ -15,60 +15,72 @@ type FieldValues = {
   uuid?: string;
   label: string;
   type: string;
-  scope: string;
   is_required: boolean;
+  is_public: boolean;
   options: string;
   help: string;
 };
 
-type TemplateValues = {
+type TypeValues = {
   name: string;
   description: string;
+  item_identifier_label: string;
   status: boolean;
   fields: FieldValues[];
 };
 
 type Props = {
-  template: (TemplateValues & { uuid: string }) | null;
+  serviceType: (TypeValues & { uuid: string }) | null;
   fieldTypes: Option[];
-  scopes: Option[];
 };
 
 const NEW_FIELD: FieldValues = {
   help: "",
+  is_public: false,
   is_required: false,
   label: "",
   options: "",
-  scope: "device",
   type: "text",
 };
 
 const WITH_OPTIONS = new Set(["select", "multiselect"]);
 
-export default function TemplateForm({ template, fieldTypes, scopes }: Props) {
-  const title = template ? `Edit ${template.name}` : "Add template";
+export default function ServiceTypeForm({ serviceType, fieldTypes }: Props) {
+  const title = serviceType ? `Edit ${serviceType.name}` : "Add service type";
 
   return (
     <XPage
       breadcrumbs={[
-        { href: index.url(), label: "Service templates" },
+        { href: index.url(), label: "Service types" },
         { label: title },
       ]}
     >
-      <XForm<TemplateValues>
-        action={template ? update.url(template.uuid) : store.url()}
+      <XForm<TypeValues>
+        action={serviceType ? update.url(serviceType.uuid) : store.url()}
         defaultValues={
-          template ?? { description: "", fields: [], name: "", status: true }
+          serviceType ?? {
+            description: "",
+            fields: [],
+            item_identifier_label: "Serial number",
+            name: "",
+            status: true,
+          }
         }
-        method={template ? "put" : "post"}
-        submitLabel="Save template"
+        method={serviceType ? "put" : "post"}
+        submitLabel="Save service type"
         title={title}
       >
-        <XFormSection title="Template">
+        <XFormSection title="Service type">
           <XFormInput
             label="Name"
             name="name"
-            placeholder="Laptop Repair"
+            placeholder="Laptop repair"
+            required
+          />
+          <XFormInput
+            description="What the item's identifier is called: Serial number, IMEI, Plate number."
+            label="Identifier label"
+            name="item_identifier_label"
             required
           />
           <XFormSwitch label="Active (offered at the counter)" name="status" />
@@ -80,8 +92,8 @@ export default function TemplateForm({ template, fieldTypes, scopes }: Props) {
         </XFormSection>
 
         <XFormSection
-          description="Customer name, phone and email are on every ticket already. Device fields are saved with the device and reused on its next visit; visit fields are asked every time."
-          title="Fields"
+          description="The customer and the items (type, brand, model, identifier, accessories, condition, problem) are on every ticket already. Add only what else this kind of job needs. A field removed here leaves new tickets; old tickets keep its answer."
+          title="Ticket fields"
         >
           <XFormRepeater
             addButtonText="Add field"
@@ -104,11 +116,9 @@ export default function TemplateForm({ template, fieldTypes, scopes }: Props) {
                   options={fieldTypes}
                   required
                 />
-                <XFormDropdown
-                  label="Saved with"
-                  name={`fields.${row}.scope`}
-                  options={scopes}
-                  required
+                <XFormSwitch
+                  label="Show the customer"
+                  name={`fields.${row}.is_public`}
                 />
                 <XFormSwitch
                   label="Required"
@@ -118,7 +128,7 @@ export default function TemplateForm({ template, fieldTypes, scopes }: Props) {
                   clear={[`fields.${row}.options`]}
                   when={(data) =>
                     WITH_OPTIONS.has(
-                      (data as TemplateValues).fields?.[row]?.type ?? ""
+                      (data as TypeValues).fields?.[row]?.type ?? ""
                     )
                   }
                 >

@@ -13,7 +13,7 @@ type Card_ = {
   number: string;
   version: number;
   customer: string;
-  device: string;
+  item: string;
   assignee: string | null;
   priority: string;
   priority_label: string;
@@ -36,7 +36,7 @@ function BoardCard({ ticket }: { ticket: Card_ }) {
             <Badge variant="secondary">{ticket.priority_label}</Badge>
           )}
         </div>
-        <p>{ticket.device}</p>
+        <p>{ticket.item}</p>
         <p className="text-muted-foreground">
           {ticket.customer} · {ticket.assignee ?? "Unassigned"}
         </p>

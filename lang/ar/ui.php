@@ -291,7 +291,7 @@ return [
         'tickets' => 'التذاكر',
         'customers' => 'العملاء',
         'shop_setup' => 'إعداد المتجر',
-        'service_templates' => 'قوالب الخدمة',
+        'service_types' => 'أنواع الخدمة',
         'staff' => 'الموظفون',
         'vendor_roles' => 'الأدوار',
         'branding' => 'الهوية',

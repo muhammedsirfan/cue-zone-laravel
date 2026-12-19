@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * Phase 2, vendor setup: branding, the vendor's own job roles and staff, and
- * service templates with their custom fields. Every table is vendor-owned; a
+ * service types with their custom fields. Every table is vendor-owned; a
  * child row reaches its parent through a composite (vendor_id, id) key, so the
  * database itself refuses a link across vendors.
  */
@@ -29,6 +29,8 @@ return new class extends Migration
             // Added to every estimate (VAT/GST). 0 means no tax.
             $table->decimal('tax_percent', 5, 2)->default(0);
             $table->string('ticket_terms', 2000)->nullable();
+            // Ticket numbers read PREFIX-000001. Fixed once the first ticket is raised.
+            $table->string('ticket_prefix', 6)->default('QZ');
             $table->timestamps();
         });
 
@@ -57,45 +59,54 @@ return new class extends Migration
             $table->foreign(['vendor_id', 'vendor_role_id'])->references(['vendor_id', 'id'])->on('vendor_roles');
         });
 
-        Schema::create('service_templates', function (Blueprint $table): void {
+        // What the shop services (Laptop repair, AC service…). The intake form, the
+        // item identifier's label and the custom fields depend on it.
+        Schema::create('service_types', function (Blueprint $table): void {
             $table->id();
             $table->char('uuid', 36)->charset('ascii')->collation('ascii_general_ci')->unique();
             $table->foreignId('vendor_id')->constrained()->cascadeOnDelete();
+            $table->string('key', 40);
             $table->string('name', 120);
             $table->string('description', 500)->nullable();
+            // What the identifier of an item is called here: Serial number, IMEI, Plate number.
+            $table->string('item_identifier_label', 60)->default('Serial number');
             $table->tinyInteger('status')->default(1)->comment('1: Active, 0: Inactive')->index();
             $table->timestamps();
-            $table->softDeletes();
 
+            $table->unique(['vendor_id', 'key']);
             $table->unique(['vendor_id', 'id']);
         });
 
-        Schema::create('template_fields', function (Blueprint $table): void {
+        // Extra questions on a ticket. No service type: the field is on every type.
+        Schema::create('custom_fields', function (Blueprint $table): void {
             $table->id();
             $table->char('uuid', 36)->charset('ascii')->collation('ascii_general_ci')->unique();
             $table->foreignId('vendor_id')->constrained()->cascadeOnDelete();
-            $table->unsignedBigInteger('service_template_id');
+            $table->unsignedBigInteger('service_type_id')->nullable();
             $table->string('label', 120);
             // Stable key the stored values are filed under; never changes once
             // created, so renaming a label does not orphan old tickets' answers.
             $table->string('key', 64);
             $table->string('type', 16);
-            $table->string('scope', 8);
             $table->boolean('is_required')->default(false);
+            // Shown to the customer on the tracking page.
+            $table->boolean('is_public')->default(false);
             $table->json('options')->nullable();
             $table->string('help', 255)->nullable();
             $table->unsignedInteger('position')->default(0);
+            // Archived fields leave new tickets but still show on old ones.
+            $table->tinyInteger('status')->default(1)->comment('1: Active, 0: Archived');
             $table->timestamps();
 
-            $table->unique(['service_template_id', 'key']);
-            $table->foreign(['vendor_id', 'service_template_id'])->references(['vendor_id', 'id'])->on('service_templates')->cascadeOnDelete();
+            $table->unique(['vendor_id', 'service_type_id', 'key']);
+            $table->foreign(['vendor_id', 'service_type_id'])->references(['vendor_id', 'id'])->on('service_types')->cascadeOnDelete();
         });
     }
 
     public function down(): void
     {
-        Schema::dropIfExists('template_fields');
-        Schema::dropIfExists('service_templates');
+        Schema::dropIfExists('custom_fields');
+        Schema::dropIfExists('service_types');
         Schema::dropIfExists('vendor_staff');
         Schema::dropIfExists('vendor_roles');
         Schema::dropIfExists('vendor_settings');

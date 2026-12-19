@@ -514,19 +514,25 @@ function inVendor(App\Models\Vendor $vendor, Closure $callback): mixed
 }
 
 /**
- * A valid intake for the starter laptop template.
+ * A valid intake for the starter laptop service type: one item.
  *
  * @param  array<string, mixed>  $overrides
  * @return array<string, mixed>
  */
-function intake(App\Models\ServiceTemplate $template, array $overrides = []): array
+function intake(App\Models\ServiceType $type, array $overrides = []): array
 {
     return [
-        'template_id' => $template->uuid,
-        'customer' => ['name' => 'Ravi Kumar', 'phone' => '+971 50 123 4567', 'email' => null],
-        'device' => ['brand' => 'Dell', 'model' => 'Latitude 5420', 'serial' => 'SN123'],
-        'visit' => ['accessories' => ['Charger'], 'under_warranty' => false],
-        'problem' => 'Screen flickers',
+        'service_type_id' => $type->uuid,
+        'customer' => ['name' => 'Ravi Kumar', 'phone' => '+971 50 123 4567', 'email' => 'ravi@example.test', 'preferred_language' => 'en', 'recording_consent' => false],
+        'items' => [[
+            'item_type' => 'Laptop',
+            'brand' => 'Dell',
+            'model' => 'Latitude 5420',
+            'identifier' => 'SN123',
+            'accessories' => ['Charger'],
+            'problem' => 'Screen flickers',
+        ]],
+        'custom_fields' => ['under_warranty' => false],
         ...$overrides,
     ];
 }

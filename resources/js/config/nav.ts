@@ -28,7 +28,7 @@ import vendorReports from "@/generated/routes/vendor/reports";
 import vendorRoles from "@/generated/routes/vendor/roles";
 import vendorSettings from "@/generated/routes/vendor/settings";
 import vendorStaff from "@/generated/routes/vendor/staff";
-import vendorTemplates from "@/generated/routes/vendor/templates";
+import vendorServiceTypes from "@/generated/routes/vendor/service-types";
 import tickets from "@/generated/routes/vendor/tickets";
 import { foundationAdminNav } from "@/lib/foundation-nav";
 import { Action, Entity } from "@/lib/permissions";
@@ -120,10 +120,10 @@ export const Configs: NavConfig = {
       {
         action: Action.Manage,
         group: "ui.nav.shop_setup",
-        href: vendorTemplates.index(),
+        href: vendorServiceTypes.index(),
         icon: FileSliders,
         permission: Entity.VendorSetup,
-        title: "ui.nav.service_templates",
+        title: "ui.nav.service_types",
       },
       {
         action: Action.Manage,

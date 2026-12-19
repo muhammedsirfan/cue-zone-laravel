@@ -14,7 +14,7 @@ type Ticket = {
   number: string;
   customer: string;
   phone: string;
-  device: string;
+  item: string;
   status: string;
   status_label: string;
   priority: string;
@@ -56,7 +56,7 @@ const buildColumns = (
     header: "Customer",
     id: "customer",
   },
-  { enableSorting: false, header: "Device", id: "device" },
+  { enableSorting: false, header: "Item", id: "item" },
   {
     cell: ({ row }) => (
       <TicketStatusBadge

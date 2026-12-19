@@ -32,7 +32,7 @@ final class TicketActivity extends Notification implements ShouldQueue
     use Queueable;
 
     /**
-     * @param  array{uuid: string, number: string, device: string, shop: string, actor: string, title: string, body: string}  $ticket
+     * @param  array{uuid: string, number: string, item: string, shop: string, actor: string, title: string, body: string}  $ticket
      */
     public function __construct(public readonly array $ticket, public readonly bool $important)
     {
@@ -80,7 +80,7 @@ final class TicketActivity extends Notification implements ShouldQueue
             ->subject("{$this->ticket['shop']}: {$this->ticket['title']}")
             ->greeting($this->ticket['title'])
             ->line($this->ticket['body'])
-            ->line("Device: {$this->ticket['device']}")
+            ->line("Item: {$this->ticket['item']}")
             ->action('Open ticket', $this->link())
             ->salutation($this->ticket['shop']);
     }

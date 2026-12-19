@@ -8,7 +8,7 @@ use App\Enums\ProjectRole;
 use App\Enums\TicketStatus;
 use App\Jobs\NotifyCustomerOfTicket;
 use App\Models\Plan;
-use App\Models\ServiceTemplate;
+use App\Models\ServiceType;
 use App\Models\Subscription;
 use App\Models\Ticket;
 use App\Models\UserNotificationPreference;
@@ -28,13 +28,13 @@ beforeEach(function (): void {
     $this->seed(DemoVendorSetupSeeder::class);
     $this->admin = vendorUser($this->vendor, ProjectRole::VendorAdmin);
     $this->technician = vendorUser($this->vendor, ProjectRole::VendorStaff, 'Technician');
-    $this->template = inVendor($this->vendor, fn () => ServiceTemplate::query()->firstOrFail());
+    $this->type = inVendor($this->vendor, fn () => ServiceType::query()->firstOrFail());
     Notification::fake();
 });
 
 function raised(object $test, array $overrides = []): Ticket
 {
-    $test->actingAs($test->admin)->post(route('vendor.tickets.store'), intake($test->template, $overrides))->assertSessionHasNoErrors();
+    $test->actingAs($test->admin)->post(route('vendor.tickets.store'), intake($test->type, $overrides))->assertSessionHasNoErrors();
 
     return inVendor($test->vendor, fn () => Ticket::query()->latest('id')->firstOrFail());
 }
@@ -119,8 +119,11 @@ it('tells the technician and thanks the customer when the item is handed back', 
 
 it('sends nothing to a customer with no email when the plan has no SMS', function (): void {
     Queue::fake();
+    $ticket = raised($this);
+    // Intake asks a new customer for an email; one saved without it can still exist.
+    inVendor($this->vendor, fn () => $ticket->customer->update(['email' => null]));
 
-    advance($this->vendor, raised($this), TicketStatus::Handover, $this->admin);
+    advance($this->vendor, $ticket, TicketStatus::Handover, $this->admin);
 
     Queue::assertNotPushed(NotifyCustomerOfTicket::class);
 });
@@ -128,7 +131,7 @@ it('sends nothing to a customer with no email when the plan has no SMS', functio
 it('emails the customer in Arabic when that is their language', function (): void {
     $job = new NotifyCustomerOfTicket([
         'locale' => 'ar', 'status' => 'ready', 'phone' => null, 'email' => 'ravi@example.test',
-        'shop' => 'Fix It', 'number' => 'TKT-000001', 'device' => 'Dell', 'amount' => 'AED 200.00', 'link' => 'https://example.test/q/x',
+        'shop' => 'Fix It', 'number' => 'QZ-000001', 'item' => 'Dell', 'amount' => 'AED 200.00', 'link' => 'https://example.test/t/x',
     ]);
 
     $job->handle(app(App\Support\Sms\SmsGate::class));

@@ -27,8 +27,10 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property ?string $email
  * @property string $preferred_language
  * @property ?string $notes
+ * @property bool $recording_consent
+ * @property ?\Carbon\CarbonInterface $recording_consent_at
  */
-#[Fillable(['name', 'phone', 'email', 'preferred_language', 'notes'])]
+#[Fillable(['name', 'phone', 'email', 'preferred_language', 'notes', 'recording_consent', 'recording_consent_at'])]
 final class VendorCustomer extends Model implements AuditableContract
 {
     /** @use HasFactory<VendorCustomerFactory> */
@@ -43,18 +45,18 @@ final class VendorCustomer extends Model implements AuditableContract
     }
 
     /**
-     * @return HasMany<ServiceDevice, $this>
-     */
-    public function devices(): HasMany
-    {
-        return $this->hasMany(ServiceDevice::class);
-    }
-
-    /**
      * @return HasMany<Ticket, $this>
      */
     public function tickets(): HasMany
     {
         return $this->hasMany(Ticket::class);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function casts(): array
+    {
+        return ['recording_consent' => 'boolean', 'recording_consent_at' => 'datetime'];
     }
 }
