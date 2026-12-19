@@ -12,6 +12,7 @@ use App\Http\Controllers\Vendor\StaffController;
 use App\Http\Controllers\Vendor\SubscriptionController;
 use App\Http\Controllers\Vendor\TemplateController;
 use App\Http\Controllers\Vendor\TicketController;
+use App\Http\Controllers\Vendor\TicketPhotoController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -47,6 +48,9 @@ Route::prefix('vendor')
         Route::post('tickets/{ticket}/assign', [TicketController::class, 'assign'])->middleware('precognitive')->name('tickets.assign');
         Route::get('tickets/{ticket}/job-card', [TicketController::class, 'jobCard'])->name('tickets.job-card');
         Route::post('tickets/{ticket}/notes', [TicketController::class, 'note'])->middleware('precognitive')->name('tickets.note');
+        Route::post('tickets/{ticket}/photos', [TicketPhotoController::class, 'store'])->middleware('precognitive')->name('tickets.photos.store');
+        Route::get('tickets/{ticket}/photos/{photo}', [TicketPhotoController::class, 'show'])->name('tickets.photos.show');
+        Route::delete('tickets/{ticket}/photos/{photo}', [TicketPhotoController::class, 'destroy'])->name('tickets.photos.destroy');
         Route::resource('tickets', TicketController::class)->only(['index', 'create', 'store', 'show'])->middleware('precognitive');
 
         // Shop setup and billing are the Vendor Admin's business, not their staff's.

@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Vendor;
 
 use App\Enums\AccessScope;
 use App\Enums\HoldReason;
+use App\Enums\PhotoKind;
 use App\Enums\TicketPriority;
 use App\Enums\TicketStatus;
 use App\Enums\VendorPermission;
@@ -27,6 +28,7 @@ use App\Models\TemplateField;
 use App\Models\TestResult;
 use App\Models\Ticket;
 use App\Models\TicketEvent;
+use App\Models\TicketPhoto;
 use App\Models\User;
 use App\Models\VendorSetting;
 use App\Support\DataTable\HasDataTable;
@@ -178,7 +180,7 @@ final class TicketController extends Controller
         $user = $request->user();
         VendorAccess::authorize($user, VendorPermission::TicketsView, $ticket);
 
-        $ticket->load(['customer', 'device', 'template.fields', 'assignee', 'creator', 'events.user', 'callbacks.handler', 'inspections.author', 'estimates.author', 'estimates.lines', 'approvals.author', 'repairEntries.author', 'testResults.author', 'handovers.author']);
+        $ticket->load(['customer', 'device', 'template.fields', 'assignee', 'creator', 'events.user', 'callbacks.handler', 'inspections.author', 'estimates.author', 'estimates.lines', 'approvals.author', 'repairEntries.author', 'testResults.author', 'handovers.author', 'photos']);
 
         return Inertia::render('vendor/tickets/show', [
             'ticket' => [
@@ -235,6 +237,12 @@ final class TicketController extends Controller
                 'at' => $callback->created_at?->toIso8601String(),
             ]),
             'records' => $this->records($ticket),
+            'photos' => $ticket->photos->map(fn (TicketPhoto $photo): array => [
+                'uuid' => $photo->uuid,
+                'kind' => $photo->kind->label(),
+                'url' => route('vendor.tickets.photos.show', [$ticket, $photo]),
+            ]),
+            'photoKinds' => PhotoKind::options(),
             'moves' => array_map(fn (array $move): array => [...$move, 'to' => $move['to']->value], TicketWorkflow::availableFor($ticket, $user)),
             'forms' => $this->openForms($ticket, $user),
             'holdReasons' => HoldReason::options(),
@@ -242,6 +250,7 @@ final class TicketController extends Controller
             'can' => [
                 'assign' => VendorAccess::allows($user, VendorPermission::TicketsAssign, $ticket),
                 'note' => VendorAccess::allows($user, VendorPermission::TicketsUpdate, $ticket),
+                'removePhotos' => VendorAccess::allows($user, VendorPermission::TicketsCreate, $ticket),
                 'hold' => ! $ticket->on_hold && $ticket->isOpen() && $ticket->status->allowsHold() && VendorAccess::allows($user, VendorPermission::TicketsUpdate, $ticket),
                 'release' => $ticket->on_hold && VendorAccess::allows($user, VendorPermission::TicketsUpdate, $ticket),
             ],

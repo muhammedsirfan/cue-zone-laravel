@@ -19,6 +19,16 @@ return [
     */
 
     'types' => [
+        // Photos of an item on a ticket. Always promoted to the private disk.
+        'ticket_photo' => [
+            'rules' => ['file', 'image', 'mimes:jpeg,jpg,png,webp', 'max:10240'],
+            'extensions' => ['jpeg', 'jpg', 'png', 'webp'],
+            'dimensions' => ['max_width' => 8000, 'max_height' => 8000],
+            'max_width' => 1600,
+            'max_height' => 1600,
+            'optimize' => true,
+        ],
+
         // The vendor's shop logo, shown on tickets, labels and the status page.
         'vendor_logo' => [
             'rules' => ['file', 'image', 'mimes:jpeg,jpg,png,webp', 'max:2048'],

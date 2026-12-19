@@ -30,6 +30,7 @@ import {
 } from "@/generated/routes/vendor/tickets";
 import { formatDate, formatDateTime } from "@/lib/datetime";
 import { RecordForm, type RecordType } from "./_components/record-forms";
+import { type Photo, TicketPhotos } from "./_components/ticket-photos";
 import { TicketStatusBadge } from "./_components/ticket-status-badge";
 
 type Option = { label: string; value: string };
@@ -138,10 +139,18 @@ type Props = {
   timeline: Event[];
   callbacks: Callback[];
   records: Records;
+  photos: Photo[];
+  photoKinds: Option[];
   moves: Move[];
   forms: RecordType[];
   holdReasons: Option[];
-  can: { assign: boolean; note: boolean; hold: boolean; release: boolean };
+  can: {
+    assign: boolean;
+    note: boolean;
+    hold: boolean;
+    release: boolean;
+    removePhotos: boolean;
+  };
   staff: Option[];
 };
 
@@ -188,6 +197,8 @@ function describe(event: Event): string {
     handover: "Item handed back",
     hold: "Put on hold",
     inspection: "Inspection recorded",
+    photo_removed: "Photo removed",
+    photos: "Photos added",
     release: "Hold released",
     repair: "Repair recorded",
     test: "Test recorded",
@@ -300,6 +311,8 @@ export default function ShowTicket({
   timeline,
   callbacks,
   records,
+  photos,
+  photoKinds,
   moves,
   forms,
   holdReasons,
@@ -440,6 +453,14 @@ export default function ShowTicket({
               <XFormInput label="Note" name="note" />
             </XForm>
           )}
+
+          <TicketPhotos
+            canAdd={can.note && ticket.is_open}
+            canRemove={can.removePhotos}
+            kinds={photoKinds}
+            photos={photos}
+            ticket={ticket.uuid}
+          />
 
           {hasRecords && (
             <Card>

@@ -128,6 +128,16 @@ final class Ticket extends Model implements AuditableContract
     }
 
     /**
+     * Photos still shown; a removed one stays in the table.
+     *
+     * @return HasMany<TicketPhoto, $this>
+     */
+    public function photos(): HasMany
+    {
+        return $this->hasMany(TicketPhoto::class)->whereNull('removed_at')->orderBy('id');
+    }
+
+    /**
      * @return HasMany<Inspection, $this>
      */
     public function inspections(): HasMany

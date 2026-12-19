@@ -72,11 +72,11 @@ Status values: **Ported** (tested here), **Different** (exists in Laravel in ano
 | TK-12 | Hold several items on one ticket; add, edit and remove items before Repair (remove before Estimate) | Built (M15) | P4 Intake | Not ported |
 | TK-13 | Capture the customer's signature at intake | Built (M15) | P4 Intake | Not ported |
 | TK-14 | Open the new ticket with a "Print labels" prompt | Built (M29) | P4 Intake | Not ported |
-| PH-01 | Attach photos to a ticket (kinds: intake, inspection, repair, handover, other) | Built | P4 Intake | Not ported |
-| PH-02 | Accept JPEG, PNG, WebP up to 10 MB, compressed in the browser to 1600 px, at most 20 per ticket | Built | P4 Intake | Not ported |
-| PH-03 | Upload straight to private storage with a signed upload token, then confirm size and type on the server | Built | P4 Intake | Not ported |
-| PH-04 | Show photos only through short-lived signed links, for people with access to the ticket | Built | P4 Intake | Not ported |
-| PH-05 | Remove a photo (hidden, file kept for the audit trail); needs `ticket.update`, so technicians cannot (Q74) | Built | P4 Intake | Not ported |
+| PH-01 | Attach photos to a ticket (kinds: intake, inspection, repair, handover, other) | Built | P4 Intake | Ported |
+| PH-02 | Accept JPEG, PNG, WebP up to 10 MB, compressed in the browser to 1600 px, at most 20 per ticket | Built | P4 Intake | Ported |
+| PH-03 | Upload straight to private storage with a signed upload token, then confirm size and type on the server | Built | P4 Intake | Different |
+| PH-04 | Show photos only through short-lived signed links, for people with access to the ticket | Built | P4 Intake | Different |
+| PH-05 | Remove a photo (hidden, file kept for the audit trail); needs `ticket.update`, so technicians cannot (Q74) | Built | P4 Intake | Ported |
 | WF-01 | Move tickets through Intake, Inspection, Estimate, Approval, Repair, Testing, Handover, plus Cancelled | Built | P3 Workflow | Ported |
 | WF-02 | Keep steps and transitions as data per company and service type | Built | P3 Workflow | Different |
 | WF-03 | Apply the default transitions: forward moves, Approval to Handover when rejected, Testing back to Repair when failed, cancel from any ope… | Built | P3 Workflow | Ported |
