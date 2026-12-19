@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Support\Tickets;
 
 use App\Enums\FieldScope;
+use App\Enums\TicketPriority;
 use App\Enums\TicketStatus;
 use App\Models\ServiceDevice;
 use App\Models\ServiceTemplate;
@@ -33,6 +34,7 @@ final class TicketIntake
      *     problem: string,
      *     assigned_to?: ?int,
      *     expected_delivery_on?: ?string,
+     *     priority?: ?string,
      *     allow_second_open?: bool
      * }  $data
      */
@@ -55,6 +57,7 @@ final class TicketIntake
                 'vendor_customer_id' => $customer->id,
                 'service_template_id' => $template->id,
                 'status' => TicketStatus::Intake,
+                'priority' => $data['priority'] ?? TicketPriority::Normal->value,
                 'problem' => $data['problem'],
                 'visit_details' => TemplateForm::answers($template, FieldScope::Visit, $data['visit'] ?? []),
                 'assigned_to' => $data['assigned_to'] ?? null,

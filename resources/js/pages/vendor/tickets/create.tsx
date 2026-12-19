@@ -37,6 +37,7 @@ type Props = {
   device: KnownDevice | null;
   staff: Option[];
   canOverride: boolean;
+  priorities: Option[];
 };
 
 type TicketValues = {
@@ -48,6 +49,7 @@ type TicketValues = {
   problem: string;
   assigned_to: string;
   expected_delivery_on: string;
+  priority: string;
   allow_second_open: boolean;
 };
 
@@ -57,6 +59,7 @@ export default function CreateTicket({
   device,
   staff,
   canOverride,
+  priorities,
 }: Props) {
   const breadcrumbs = [
     { href: index.url(), label: "Tickets" },
@@ -107,6 +110,7 @@ export default function CreateTicket({
     device: blankAnswers(template.fields, "device"),
     device_id: device?.uuid ?? "",
     expected_delivery_on: "",
+    priority: "normal",
     problem: "",
     template_id: template.uuid,
     visit: blankAnswers(template.fields, "visit"),
@@ -174,6 +178,7 @@ export default function CreateTicket({
             name="assigned_to"
             options={staff}
           />
+          <XFormDropdown label="Priority" name="priority" options={priorities} />
           <XFormDatePicker
             futureOnly
             label="Promised delivery"

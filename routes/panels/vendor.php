@@ -36,6 +36,7 @@ Route::prefix('vendor')
         Route::get('callbacks', [CallbackController::class, 'index'])->name('callbacks.index');
         Route::post('callbacks/{callback}/done', [CallbackController::class, 'done'])->name('callbacks.done');
 
+        Route::get('tickets/board', [TicketController::class, 'board'])->name('tickets.board');
         // Every route an XForm posts to needs `precognitive`, or validating as the
         // user types runs the action and saves it.
         Route::post('tickets/{ticket}/transition', [TicketController::class, 'transition'])->middleware('precognitive')->name('tickets.transition');

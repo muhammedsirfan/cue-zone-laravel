@@ -305,3 +305,39 @@ it('renders every Vendor App page for the Vendor Admin', function (): void {
         $this->get($url)->assertOk();
     }
 });
+
+it('shows open tickets on a board by step, with only the moves this user may make', function (): void {
+    $technician = vendorUser($this->vendor, ProjectRole::VendorStaff, 'Technician');
+    [$mine, $closed] = inVendor($this->vendor, fn (): array => [
+        Ticket::factory()->create(['assigned_to' => $technician->id]),
+        Ticket::factory()->create(),
+    ]);
+    inVendor($this->vendor, fn () => TicketWorkflow::move($closed, TicketStatus::Cancelled, $this->admin, ['note' => 'Gone']));
+
+    $this->actingAs($this->admin)->get(route('vendor.tickets.board'))
+        ->assertInertia(fn (Assert $page): Assert => $page->component('vendor/tickets/board')
+            ->has('columns', 7)
+            ->has('columns.0.tickets', 1)
+            ->where('columns.0.tickets.0.number', $mine->number)
+            ->where('columns.0.tickets.0.moves.0', ['to' => 'inspection', 'label' => 'Start inspection', 'blocked_by' => []]));
+
+    // Starting inspection is a desk job, so the technician sees the card without it.
+    $this->actingAs($technician)->get(route('vendor.tickets.board'))
+        ->assertInertia(fn (Assert $page): Assert => $page->where('columns.0.tickets.0.moves', []));
+});
+
+it('keeps priority from intake and filters the list by state', function (): void {
+    $this->actingAs($this->admin);
+    $this->post(route('vendor.tickets.store'), intake($this->template, ['priority' => 'urgent', 'expected_delivery_on' => now()->subDays(3)->toDateString()]))
+        ->assertSessionHasNoErrors();
+    inVendor($this->vendor, fn () => Ticket::factory()->create(['assigned_to' => $this->admin->id]));
+
+    $filtered = fn (string $filter): Closure => fn (Assert $page): Assert => $page->loadDeferredProps(fn (Assert $reload): Assert => $reload
+        ->has('tickets.rows', 1)
+        ->where('tickets.rows.0.priority', 'urgent')
+        ->where('tickets.rows.0.overdue', true));
+
+    foreach (['state' => 'overdue', 'priority' => 'urgent'] as $key => $value) {
+        $this->get(route('vendor.tickets.index', ['filter' => [$key => $value]]))->assertInertia($filtered($key));
+    }
+});

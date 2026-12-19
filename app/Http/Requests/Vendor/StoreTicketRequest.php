@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Vendor;
 
+use App\Enums\TicketPriority;
 use App\Enums\VendorPermission;
 use App\Http\Requests\BaseFormRequest;
 use App\Models\ServiceTemplate;
@@ -41,6 +42,7 @@ final class StoreTicketRequest extends BaseFormRequest
             'problem' => ['required', 'string', 'max:2000'],
             'assigned_to' => ['nullable', 'string', Rule::exists('users', 'uuid')->where('vendor_id', $vendorId)],
             'expected_delivery_on' => ['nullable', 'date'],
+            'priority' => ['nullable', Rule::enum(TicketPriority::class)],
             'allow_second_open' => ['boolean'],
             ...($template instanceof ServiceTemplate ? TemplateForm::rules($template, withDeviceFields: ! $hasDevice) : []),
         ];

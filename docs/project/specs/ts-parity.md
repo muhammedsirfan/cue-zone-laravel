@@ -63,8 +63,8 @@ Status values: **Ported** (tested here), **Different** (exists in Laravel in ano
 | TK-03 | Allow the prefix to change only before the first ticket exists | Built | P4 Intake | Not ported |
 | TK-04 | Require customer name, phone, service type and problem | Built | P4 Intake | Not ported |
 | TK-05 | Record per item: type, brand, model, identifier (serial or plate), problem | Built | P4 Intake | Not ported |
-| TK-06 | Support priority low, normal, high, urgent (display only) | Built | P4 Intake | Not ported |
-| TK-07 | Hold the expected date in the company time zone; overdue = before today and not closed; show "Due" and an overdue badge on list, board an… | Built | P4 Intake | Not ported |
+| TK-06 | Support priority low, normal, high, urgent (display only) | Built | P4 Intake | Ported |
+| TK-07 | Hold the expected date in the company time zone; overdue = before today and not closed; show "Due" and an overdue badge on list, board an… | Built | P4 Intake | Different |
 | TK-08 | Store custom intake fields defined for the service type | Built | P4 Intake | Not ported |
 | TK-09 | Let admin and manager assign and unassign a technician | Built | P4 Intake | Ported |
 | TK-10 | Fix a ticket's service type after intake | Built | P4 Intake | Not ported |
@@ -88,7 +88,7 @@ Status values: **Ported** (tested here), **Different** (exists in Laravel in ano
 | WF-09 | Show only the moves the person's role can take; blocked moves show greyed with what is missing | Built | P3 Workflow | Ported |
 | WF-10 | Let only the workflow module change step, hold, resolution or closed state (database trigger and architecture test) | Built | P3 Workflow | Different |
 | WF-11 | Validate every company's workflow data with a check command | Built | P3 Workflow | Not ported |
-| WF-12 | Board view: drag a ticket or pick "Move to"; offer only moves the workflow and role allow; a refused move says why | Built (M17, fix after M34) | P3 Workflow | Not ported |
+| WF-12 | Board view: drag a ticket or pick "Move to"; offer only moves the workflow and role allow; a refused move says why | Built (M17, fix after M34) | P3 Workflow | Ported |
 | SR-01 | Record inspection findings | Built | P3 Workflow | Not ported |
 | SR-02 | Record an estimate as lines (description, quantity, unit price), subtotal, VAT at the company rate, total; revisions create new rows | Built (M17) | P3 Workflow | Not ported |
 | SR-03 | Record the approval decision on a specific estimate with who decided, when and through which channel (staff or tracking page) | Built | P3 Workflow | Not ported |
@@ -103,7 +103,7 @@ Status values: **Ported** (tested here), **Different** (exists in Laravel in ano
 | NT-02 | Hide internal notes from people without permission, from the tracking page, and from the AI assistant and agent | Built | P7 Tracking | Not ported |
 | NT-03 | Let only the author correct a note, keeping the original | Built | P7 Tracking | Not ported |
 | SD-01 | Search tickets by number, phone ending or item identifier | Built | P5 Lists | Not ported |
-| SD-02 | Filter by step, technician, date range, on hold, overdue, awaiting parts, unassigned, open only; quick-list chips | Built | P5 Lists | Not ported |
+| SD-02 | Filter by step, technician, date range, on hold, overdue, awaiting parts, unassigned, open only; quick-list chips | Built | P5 Lists | Different |
 | SD-03 | Page results by ticket number | Built | P5 Lists | Not ported |
 | SD-04 | Dashboard counts linking to the matching list | Built | P5 Lists | Not ported |
 | SD-05 | A list of what needs doing now | Built | P5 Lists | Not ported |
@@ -111,7 +111,7 @@ Status values: **Ported** (tested here), **Different** (exists in Laravel in ano
 | SD-07 | Reports from history (received, finished, turnaround, revenue, open by step, workload, voice use) with CSV and PDF export | Built (`/reports`, Q120) | P5 Lists | Not ported |
 | SD-08 | A dashboard per person, chosen by permissions: front desk, my jobs, shop floor, business health, with trends and days waiting | Built (M27) | P5 Lists | Not ported |
 | SD-09 | Command bar (Ctrl/⌘ K): search tickets and customers and jump to pages, without putting a phone number in an address | Built (Q125) | P5 Lists | Not ported |
-| SD-10 | Board view of open tickets by step | Built (M17) | P5 Lists | Not ported |
+| SD-10 | Board view of open tickets by step | Built (M17) | P5 Lists | Ported |
 | QR-01 | Give every ticket a signed QR token; the sticker carries the staff address `/s/<token>`; the customer has a separate tracking link `/t/<t… | Built | P6 QR / P7 Tracking | Not ported |
 | QR-02 | Let staff regenerate or switch off the sticker and, separately, the tracking link | Built | P6 QR / P7 Tracking | Not ported |
 | QR-03 | A signed-in staff member with access who scans a sticker lands on the ticket; signed out, they sign in and come back | Built | P6 QR / P7 Tracking | Not ported |

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Enums\HoldReason;
+use App\Enums\TicketPriority;
 use App\Enums\TicketResolution;
 use App\Enums\TicketStatus;
 use App\Traits\BelongsToVendor;
@@ -33,7 +34,7 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property TicketStatus $status
  * @property int $stage_seq
  * @property int $version
- * @property string $priority
+ * @property TicketPriority $priority
  * @property bool $on_hold
  * @property ?HoldReason $hold_reason
  * @property ?string $hold_note
@@ -195,6 +196,12 @@ final class Ticket extends Model implements AuditableContract
             && $this->currentEstimate() instanceof Estimate && ! $this->currentApproval() instanceof Approval;
     }
 
+    /** Open and past the promised day, as `$today` falls in the shop's time zone. */
+    public function isOverdue(string $today): bool
+    {
+        return $this->isOpen() && $this->expected_delivery_on !== null && $this->expected_delivery_on->toDateString() < $today;
+    }
+
     public function isOpen(): bool
     {
         return $this->closed_at === null;
@@ -210,6 +217,7 @@ final class Ticket extends Model implements AuditableContract
             'on_hold' => 'boolean',
             'hold_reason' => HoldReason::class,
             'hold_since' => 'datetime',
+            'priority' => TicketPriority::class,
             'resolution' => TicketResolution::class,
             'visit_details' => 'array',
             'estimated_cost' => 'decimal:2',

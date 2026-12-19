@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Vendor;
 
 use App\Enums\AccessScope;
 use App\Enums\HoldReason;
+use App\Enums\TicketPriority;
 use App\Enums\TicketStatus;
 use App\Enums\VendorPermission;
 use App\Helpers\Toast;
@@ -36,6 +37,7 @@ use App\Support\Tickets\TemplateForm;
 use App\Support\Tickets\TicketIntake;
 use App\Support\Tickets\TicketRecords;
 use App\Support\Tickets\TicketWorkflow;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -54,9 +56,15 @@ final class TicketController extends Controller
 
         return Inertia::render('vendor/tickets/index', [
             'statuses' => TicketStatus::options(),
+            'priorities' => TicketPriority::options(),
             'canCreate' => VendorAccess::allows($request->user(), VendorPermission::TicketsCreate),
             'tickets' => Inertia::defer(fn (): array => $this->dataTable(VendorAccess::visibleTickets(Ticket::query()->with(['customer', 'device', 'assignee']), $request->user()))
-                ->allowedFilters([AllowedFilter::exact('status'), AllowedFilter::partial('number')])
+                ->allowedFilters([
+                    AllowedFilter::exact('status'),
+                    AllowedFilter::exact('priority'),
+                    AllowedFilter::partial('number'),
+                    AllowedFilter::callback('state', fn (Builder $query, mixed $value) => $this->inState($query, (array) $value)),
+                ])
                 ->globalSearch(['number', 'problem'])
                 ->allowedSorts(['number', 'created_at', 'expected_delivery_on'])
                 ->defaultSort('-created_at')
@@ -68,11 +76,53 @@ final class TicketController extends Controller
                     'device' => $ticket->device->label,
                     'status' => $ticket->status->value,
                     'status_label' => $ticket->status->label(),
+                    'priority' => $ticket->priority->value,
+                    'priority_label' => $ticket->priority->label(),
+                    'on_hold' => $ticket->on_hold,
+                    'overdue' => $ticket->isOverdue($this->today()),
                     'assignee' => $ticket->assignee?->name,
                     'expected_delivery_on' => $ticket->expected_delivery_on?->toDateString(),
                     'created_at' => $ticket->created_at?->toIso8601String(),
                 ])
                 ->toArray()),
+        ]);
+    }
+
+    /** Open tickets in a column per step (SRS SD-10), each with the moves this user may make. */
+    public function board(Request $request): Response
+    {
+        $user = $request->user();
+        abort_if(VendorAccess::scope($user, VendorPermission::TicketsView) === AccessScope::None, 403);
+
+        // Capped: every card asks what blocks each of its moves.
+        $tickets = VendorAccess::visibleTickets(Ticket::query()->with(['customer', 'device', 'assignee']), $user)
+            ->whereNull('closed_at')->oldest('id')->limit(100)->get();
+        $today = $this->today();
+
+        return Inertia::render('vendor/tickets/board', [
+            'columns' => collect(TicketStatus::cases())
+                ->reject(fn (TicketStatus $status): bool => $status === TicketStatus::Cancelled)
+                ->map(fn (TicketStatus $status): array => [
+                    'status' => $status->value,
+                    'label' => $status->label(),
+                    'tickets' => $tickets->where('status', $status)->map(fn (Ticket $ticket): array => [
+                        'uuid' => $ticket->uuid,
+                        'number' => $ticket->number,
+                        'version' => $ticket->version,
+                        'customer' => $ticket->customer->name,
+                        'device' => $ticket->device->label,
+                        'assignee' => $ticket->assignee?->name,
+                        'priority' => $ticket->priority->value,
+                        'priority_label' => $ticket->priority->label(),
+                        'on_hold' => $ticket->on_hold,
+                        'overdue' => $ticket->isOverdue($today),
+                        // A move that needs a written reason is made on the ticket itself.
+                        'moves' => array_values(array_map(
+                            fn (array $move): array => ['to' => $move['to']->value, 'label' => $move['label'], 'blocked_by' => $move['blocked_by']],
+                            array_filter(TicketWorkflow::availableFor($ticket, $user), fn (array $move): bool => ! $move['needs_reason']),
+                        )),
+                    ])->values()->all(),
+                ])->values()->all(),
         ]);
     }
 
@@ -102,6 +152,7 @@ final class TicketController extends Controller
                 'open_ticket' => $device->openTicket()?->number,
             ],
             'staff' => $this->staffOptions($context),
+            'priorities' => TicketPriority::options(),
             'canOverride' => VendorAccess::isVendorAdmin($request->user()),
         ]);
     }
@@ -136,7 +187,8 @@ final class TicketController extends Controller
                 'status' => $ticket->status->value,
                 'status_label' => $ticket->status->label(),
                 'version' => $ticket->version,
-                'priority' => $ticket->priority,
+                'priority' => $ticket->priority->label(),
+                'overdue' => $ticket->isOverdue($this->today()),
                 'is_open' => $ticket->isOpen(),
                 'on_hold' => $ticket->on_hold,
                 'hold_reason' => $ticket->hold_reason?->label(),
@@ -248,7 +300,8 @@ final class TicketController extends Controller
 
         Toast::success("Ticket {$ticket->number} is now {$ticket->status->label()}.");
 
-        return to_route('vendor.tickets.show', $ticket);
+        // Back to whichever page asked: the ticket or the board.
+        return back();
     }
 
     /** One stage record; TicketRecords checks the step and the permission. */
@@ -312,6 +365,35 @@ final class TicketController extends Controller
         TicketWorkflow::note($ticket, $data['note'], $request->user(), (bool) ($data['is_public'] ?? false));
 
         return back();
+    }
+
+    /**
+     * Any of the chosen states matches.
+     *
+     * @param  Builder<\Illuminate\Database\Eloquent\Model>  $query
+     * @param  array<int|string, mixed>  $states
+     */
+    private function inState(Builder $query, array $states): void
+    {
+        $query->where(function (Builder $query) use ($states): void {
+            foreach ($states as $state) {
+                $query->orWhere(function (Builder $query) use ($state): void {
+                    match ($state) {
+                        'open' => $query->whereNull('closed_at'),
+                        'overdue' => $query->whereNull('closed_at')->whereNotNull('expected_delivery_on')->where('expected_delivery_on', '<', $this->today()),
+                        'on_hold' => $query->where('on_hold', true),
+                        'unassigned' => $query->whereNull('closed_at')->whereNull('assigned_to'),
+                        default => $query->whereRaw('1 = 0'),
+                    };
+                });
+            }
+        });
+    }
+
+    /** Today's date where the shop is. */
+    private function today(): string
+    {
+        return now(app(VendorContext::class)->vendor()?->timezone)->toDateString();
     }
 
     /**

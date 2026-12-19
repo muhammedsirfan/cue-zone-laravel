@@ -42,6 +42,8 @@ type Ticket = {
   status_label: string;
   version: number;
   is_open: boolean;
+  priority: string;
+  overdue: boolean;
   on_hold: boolean;
   hold_reason: string | null;
   hold_note: string | null;
@@ -328,6 +330,7 @@ export default function ShowTicket({
             label={ticket.status_label}
             status={ticket.status}
           />
+          {ticket.overdue && <Badge variant="destructive">Overdue</Badge>}
           {ticket.on_hold && (
             <Badge variant="destructive">On hold: {ticket.hold_reason}</Badge>
           )}
@@ -461,6 +464,7 @@ export default function ShowTicket({
                     value: money(ticket.estimated_cost, ticket.currency),
                   },
                   { label: "Outcome", value: ticket.resolution ?? "" },
+                  { label: "Priority", value: ticket.priority },
                   {
                     label: "Final amount",
                     value: money(ticket.final_amount, ticket.currency),
