@@ -4,6 +4,8 @@ Started from [urbanhub/laravel-foundation](https://github.com/UrbanhubInnovation
 
 ## Running it
 
+On this machine MySQL is the Docker container `cuezone-mysql` on `127.0.0.1:3307` (start Docker Desktop first); set `DB_PORT=3307` in `.env`.
+
 ```bash
 composer setup      # install, migrate, seed, generate
 composer dev        # serve, queue, scheduler, Reverb and Vite together

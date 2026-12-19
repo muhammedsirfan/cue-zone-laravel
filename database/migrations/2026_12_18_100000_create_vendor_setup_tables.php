@@ -26,6 +26,8 @@ return new class extends Migration
             $table->string('email')->nullable();
             $table->string('address', 500)->nullable();
             $table->string('tax_number', 64)->nullable();
+            // Added to every estimate (VAT/GST). 0 means no tax.
+            $table->decimal('tax_percent', 5, 2)->default(0);
             $table->string('ticket_terms', 2000)->nullable();
             $table->timestamps();
         });

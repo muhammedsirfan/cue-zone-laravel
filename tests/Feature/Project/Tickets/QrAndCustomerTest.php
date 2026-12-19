@@ -73,16 +73,17 @@ it('asks a customer for the phone number before showing any status', function ()
 it('shows status updates but never internal notes, in Arabic when asked', function (): void {
     inVendor($this->vendor, function (): void {
         TicketWorkflow::note($this->ticket, 'Customer was rude', $this->admin);
-        TicketWorkflow::move($this->ticket, TicketStatus::Diagnosed, $this->admin, ['diagnosis' => 'Bad panel', 'estimated_cost' => '300']);
     });
+    advance($this->vendor, $this->ticket, TicketStatus::Approval, $this->admin);
+    auth()->logout();
 
     $this->post(route('qr.verify', $this->device->qr_token), ['phone' => '+971501234567']);
 
     $this->get(route('qr.show', ['token' => $this->device->qr_token, 'lang' => 'ar']))
         ->assertInertia(fn (Assert $page): Assert => $page->where('locale', 'ar')
-            ->where('visits.0.status_label', 'تم الفحص')
+            ->where('visits.0.status_label', 'بانتظار موافقتك')
             ->where('visits.0.estimate', fn (string $estimate): bool => str_ends_with($estimate, '300.00'))
-            ->has('visits.0.history', 1))
+            ->has('visits.0.history', 3))
         ->assertDontSee('Customer was rude');
 });
 

@@ -18,14 +18,16 @@ final class DemoVendorSetupSeeder extends Seeder
 {
     /** @var array<string, array{description: string, permissions: array<string, string>}> */
     private const array ROLES = [
-        'Receptionist' => ['description' => 'Front desk: raises tickets and talks to customers.', 'permissions' => [
-            'tickets.view' => 'all', 'tickets.create' => 'all', 'tickets.update' => 'all', 'tickets.assign' => 'all', 'customers' => 'all',
+        'Receptionist' => ['description' => 'Front desk: raises tickets, talks to customers, hands items back.', 'permissions' => [
+            'tickets.view' => 'all', 'tickets.create' => 'all', 'tickets.update' => 'all', 'tickets.assign' => 'all', 'customers' => 'all', 'approval.record' => 'all', 'handover.record' => 'all',
         ]],
         'Technician' => ['description' => 'Works on the tickets assigned to them.', 'permissions' => [
             'tickets.view' => 'assigned', 'tickets.create' => 'none', 'tickets.update' => 'assigned', 'tickets.assign' => 'none', 'customers' => 'none',
+            'inspection.record' => 'assigned', 'estimate.create' => 'assigned', 'repair.record' => 'assigned', 'test.record' => 'assigned',
         ]],
         'Manager' => ['description' => 'Runs the floor.', 'permissions' => [
-            'tickets.view' => 'all', 'tickets.create' => 'all', 'tickets.update' => 'all', 'tickets.assign' => 'all', 'customers' => 'all',
+            'tickets.view' => 'all', 'tickets.create' => 'all', 'tickets.update' => 'all', 'tickets.assign' => 'all', 'customers' => 'all', 'approval.record' => 'all', 'handover.record' => 'all', 'tickets.reopen' => 'all',
+            'inspection.record' => 'all', 'estimate.create' => 'all', 'repair.record' => 'all', 'test.record' => 'all',
         ]],
     ];
 

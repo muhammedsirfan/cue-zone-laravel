@@ -59,16 +59,16 @@ Status values: **Ported** (tested here), **Different** (exists in Laravel in ano
 | CU-03 | Record name, phone, email, preferred language (English, Arabic, Hindi) and recording consent | Built | P4 Intake | Not ported |
 | CU-04 | Let reception, manager and admin search, view and edit customers | Built | P4 Intake | Not ported |
 | TK-01 | Create a ticket from the intake form: customer, service type, items, problem, priority, expected date | Built | P4 Intake | Not ported |
-| TK-02 | Number tickets per company: prefix (default `QZ`), dash, six-digit sequence that never resets | Built | P4 Intake | Not ported |
+| TK-02 | Number tickets per company: prefix (default `QZ`), dash, six-digit sequence that never resets | Built | P4 Intake | Different |
 | TK-03 | Allow the prefix to change only before the first ticket exists | Built | P4 Intake | Not ported |
 | TK-04 | Require customer name, phone, service type and problem | Built | P4 Intake | Not ported |
 | TK-05 | Record per item: type, brand, model, identifier (serial or plate), problem | Built | P4 Intake | Not ported |
 | TK-06 | Support priority low, normal, high, urgent (display only) | Built | P4 Intake | Not ported |
 | TK-07 | Hold the expected date in the company time zone; overdue = before today and not closed; show "Due" and an overdue badge on list, board an… | Built | P4 Intake | Not ported |
 | TK-08 | Store custom intake fields defined for the service type | Built | P4 Intake | Not ported |
-| TK-09 | Let admin and manager assign and unassign a technician | Built | P4 Intake | Not ported |
+| TK-09 | Let admin and manager assign and unassign a technician | Built | P4 Intake | Ported |
 | TK-10 | Fix a ticket's service type after intake | Built | P4 Intake | Not ported |
-| TK-11 | Keep a version number that rises on each change and protects against two people editing at once | Built | P4 Intake | Not ported |
+| TK-11 | Keep a version number that rises on each change and protects against two people editing at once | Built | P4 Intake | Ported |
 | TK-12 | Hold several items on one ticket; add, edit and remove items before Repair (remove before Estimate) | Built (M15) | P4 Intake | Not ported |
 | TK-13 | Capture the customer's signature at intake | Built (M15) | P4 Intake | Not ported |
 | TK-14 | Open the new ticket with a "Print labels" prompt | Built (M29) | P4 Intake | Not ported |
@@ -77,16 +77,16 @@ Status values: **Ported** (tested here), **Different** (exists in Laravel in ano
 | PH-03 | Upload straight to private storage with a signed upload token, then confirm size and type on the server | Built | P4 Intake | Not ported |
 | PH-04 | Show photos only through short-lived signed links, for people with access to the ticket | Built | P4 Intake | Not ported |
 | PH-05 | Remove a photo (hidden, file kept for the audit trail); needs `ticket.update`, so technicians cannot (Q74) | Built | P4 Intake | Not ported |
-| WF-01 | Move tickets through Intake, Inspection, Estimate, Approval, Repair, Testing, Handover, plus Cancelled | Built | P3 Workflow | Not ported |
-| WF-02 | Keep steps and transitions as data per company and service type | Built | P3 Workflow | Not ported |
-| WF-03 | Apply the default transitions: forward moves, Approval to Handover when rejected, Testing back to Repair when failed, cancel from any ope… | Built | P3 Workflow | Not ported |
-| WF-04 | Check guards on a move (technician assigned, inspection recorded, estimate exists, approval decision, repair recorded, latest test result… | Built | P3 Workflow | Not ported |
-| WF-05 | Close a ticket only when the handover is recorded; set the resolution (repaired, returned unrepaired, cancelled) | Built | P3 Workflow | Not ported |
-| WF-06 | Let only admin and manager reopen, with a reason | Built | P3 Workflow | Not ported |
-| WF-07 | Support hold (waiting for parts, waiting for customer, other); a held ticket cannot move except to cancel | Built | P3 Workflow | Not ported |
-| WF-08 | Make each move one atomic action that refuses stale moves, repeats safely with an idempotency key, and writes history, audit and an event | Built | P3 Workflow | Not ported |
-| WF-09 | Show only the moves the person's role can take; blocked moves show greyed with what is missing | Built | P3 Workflow | Not ported |
-| WF-10 | Let only the workflow module change step, hold, resolution or closed state (database trigger and architecture test) | Built | P3 Workflow | Not ported |
+| WF-01 | Move tickets through Intake, Inspection, Estimate, Approval, Repair, Testing, Handover, plus Cancelled | Built | P3 Workflow | Ported |
+| WF-02 | Keep steps and transitions as data per company and service type | Built | P3 Workflow | Different |
+| WF-03 | Apply the default transitions: forward moves, Approval to Handover when rejected, Testing back to Repair when failed, cancel from any ope… | Built | P3 Workflow | Ported |
+| WF-04 | Check guards on a move (technician assigned, inspection recorded, estimate exists, approval decision, repair recorded, latest test result… | Built | P3 Workflow | Ported |
+| WF-05 | Close a ticket only when the handover is recorded; set the resolution (repaired, returned unrepaired, cancelled) | Built | P3 Workflow | Ported |
+| WF-06 | Let only admin and manager reopen, with a reason | Built | P3 Workflow | Ported |
+| WF-07 | Support hold (waiting for parts, waiting for customer, other); a held ticket cannot move except to cancel | Built | P3 Workflow | Ported |
+| WF-08 | Make each move one atomic action that refuses stale moves, repeats safely with an idempotency key, and writes history, audit and an event | Built | P3 Workflow | Different |
+| WF-09 | Show only the moves the person's role can take; blocked moves show greyed with what is missing | Built | P3 Workflow | Ported |
+| WF-10 | Let only the workflow module change step, hold, resolution or closed state (database trigger and architecture test) | Built | P3 Workflow | Different |
 | WF-11 | Validate every company's workflow data with a check command | Built | P3 Workflow | Not ported |
 | WF-12 | Board view: drag a ticket or pick "Move to"; offer only moves the workflow and role allow; a refused move says why | Built (M17, fix after M34) | P3 Workflow | Not ported |
 | SR-01 | Record inspection findings | Built | P3 Workflow | Not ported |

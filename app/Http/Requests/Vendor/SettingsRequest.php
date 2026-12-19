@@ -28,6 +28,7 @@ final class SettingsRequest extends BaseFormRequest
             'email' => ['nullable', 'email', 'max:255'],
             'address' => ['nullable', 'string', 'max:500'],
             'tax_number' => ['nullable', 'string', 'max:64'],
+            'tax_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'ticket_terms' => ['nullable', 'string', 'max:2000'],
         ];
     }

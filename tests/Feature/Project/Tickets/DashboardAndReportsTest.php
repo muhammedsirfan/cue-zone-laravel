@@ -9,7 +9,7 @@ use App\Models\ServiceTemplate;
 use App\Models\Subscription;
 use App\Models\Ticket;
 use App\Models\Vendor;
-use App\Support\Tickets\TicketWorkflow;
+use App\Support\Tickets\TicketRecords;
 use Database\Seeders\DemoVendorSetupSeeder;
 use Database\Seeders\PermissionsSeeder;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -30,10 +30,8 @@ beforeEach(function (): void {
 
     [$this->late, $this->done] = inVendor($this->vendor, fn () => Ticket::query()->oldest('id')->get()->all());
 
-    inVendor($this->vendor, function (): void {
-        TicketWorkflow::move($this->done, TicketStatus::Ready, $this->admin, ['final_amount' => '150']);
-        TicketWorkflow::move($this->done, TicketStatus::Delivered, $this->admin);
-    });
+    advance($this->vendor, $this->done, TicketStatus::Handover, $this->admin);
+    inVendor($this->vendor, fn () => TicketRecords::handover($this->done, 'Asha', '150', null, $this->admin));
 });
 
 it('shows the shop its open, overdue and per-person counts', function (): void {

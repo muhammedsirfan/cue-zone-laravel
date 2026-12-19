@@ -1,7 +1,7 @@
 import { Badge } from "@/components/shadcn/ui/badge";
 
-const CLOSED = new Set(["delivered", "cancelled"]);
-const ATTENTION = new Set(["diagnosed", "on_hold"]);
+const CLOSED = new Set(["cancelled"]);
+const ATTENTION = new Set(["approval"]);
 
 function variantFor(status: string): "outline" | "destructive" | "secondary" {
   if (CLOSED.has(status)) {

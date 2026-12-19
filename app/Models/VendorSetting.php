@@ -24,9 +24,10 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property ?string $email
  * @property ?string $address
  * @property ?string $tax_number
+ * @property string $tax_percent
  * @property ?string $ticket_terms
  */
-#[Fillable(['display_name', 'logo', 'brand_color', 'phone', 'email', 'address', 'tax_number', 'ticket_terms'])]
+#[Fillable(['display_name', 'logo', 'brand_color', 'phone', 'email', 'address', 'tax_number', 'tax_percent', 'ticket_terms'])]
 final class VendorSetting extends Model implements AuditableContract
 {
     use Auditable, BelongsToVendor;

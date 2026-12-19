@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin;
 
 use App\Enums\FoundationEntity;
-use App\Enums\TicketStatus;
 use App\Enums\VendorStatus;
 use App\Helpers\GateHelper;
 use App\Http\Controllers\Controller;
@@ -80,10 +79,9 @@ final class DashboardController extends Controller
     private function ticketsByVendor(): array
     {
         $monthStart = CarbonImmutable::now()->startOfMonth();
-        $open = implode(',', array_map(fn (string $status): string => "'{$status}'", TicketStatus::openValues()));
 
         $counts = app(VendorContext::class)->asPlatform(fn () => Ticket::query()->toBase()
-            ->selectRaw("vendor_id, count(*) as total, sum(case when status in ({$open}) then 1 else 0 end) as open_count, sum(case when created_at >= ? then 1 else 0 end) as month_count", [$monthStart])
+            ->selectRaw('vendor_id, count(*) as total, sum(case when closed_at is null then 1 else 0 end) as open_count, sum(case when created_at >= ? then 1 else 0 end) as month_count', [$monthStart])
             ->groupBy('vendor_id')
             ->get()
             ->keyBy('vendor_id'));

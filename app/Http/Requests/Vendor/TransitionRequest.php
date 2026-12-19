@@ -20,10 +20,8 @@ final class TransitionRequest extends BaseFormRequest
         return [
             'status' => ['required', Rule::enum(TicketStatus::class)],
             'note' => ['nullable', 'string', 'max:2000'],
-            'diagnosis' => ['nullable', 'string', 'max:2000'],
-            'estimated_cost' => ['nullable', 'numeric', 'min:0', 'max:9999999999'],
-            'final_amount' => ['nullable', 'numeric', 'min:0', 'max:9999999999'],
-            'expected_delivery_on' => ['nullable', 'date'],
+            'version' => ['nullable', 'integer'],
+            'idempotency_key' => ['nullable', 'string', 'max:64'],
         ];
     }
 }

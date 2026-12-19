@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support\Tickets;
 
+use App\Enums\HoldReason;
 use App\Enums\TicketStatus;
 use App\Enums\VendorPermission;
 use App\Models\CallbackRequest;
@@ -14,89 +15,155 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Every status change goes through here: it checks the user may work on the
- * ticket, that the step's required details are present, and writes the timeline.
- * The statuses are the same for every role and any of them can be picked, so a
- * wrong move is fixed by moving it back; the timeline is the record of both.
+ * Every change of a ticket's step, hold, resolution or closed state goes through
+ * here, under a row lock, with its timeline entry in the same transaction.
  */
 final class TicketWorkflow
 {
     /**
-     * Statuses this user may move the ticket to now: every other status, or none.
+     * The moves this user may make from where the ticket is, each with what still
+     * blocks it.
      *
-     * @return list<TicketStatus>
+     * @return list<array{to: TicketStatus, label: string, needs_reason: bool, blocked_by: list<string>}>
      */
-    public static function nextFor(Ticket $ticket, User $user): array
+    public static function availableFor(Ticket $ticket, User $user): array
     {
-        if (! VendorAccess::allows($user, VendorPermission::TicketsUpdate, $ticket)) {
-            return [];
+        $moves = [];
+
+        foreach (Workflow::transitions() as $transition) {
+            if ($transition->from !== $ticket->status || ! self::mayMake($transition, $ticket, $user)) {
+                continue;
+            }
+
+            // A closed ticket can only be reopened, and only a closed one can be.
+            if (($transition->kind === 'reopen') === $ticket->isOpen()) {
+                continue;
+            }
+
+            $blocked = array_values(array_filter(array_map(fn (string $guard): ?string => Guards::check($guard, $ticket), $transition->guards)));
+
+            if ($ticket->on_hold && ! $transition->whileOnHold) {
+                $blocked[] = 'Release the hold first.';
+            }
+
+            $moves[] = ['to' => $transition->to, 'label' => $transition->label, 'needs_reason' => $transition->needsReason, 'blocked_by' => $blocked];
         }
 
-        return array_values(array_filter(TicketStatus::cases(), fn (TicketStatus $status): bool => $status !== $ticket->status));
+        return $moves;
     }
 
     /**
-     * @param  array{note?: ?string, diagnosis?: ?string, estimated_cost?: mixed, final_amount?: mixed, expected_delivery_on?: ?string}  $data
+     * @param  array{note?: ?string, version?: int|string|null, idempotency_key?: ?string}  $data
      */
     public static function move(Ticket $ticket, TicketStatus $to, User $user, array $data = []): Ticket
     {
-        VendorAccess::authorize($user, VendorPermission::TicketsUpdate, $ticket);
+        VendorAccess::authorize($user, VendorPermission::TicketsView, $ticket);
+        $note = blank($data['note'] ?? null) ? null : $data['note'];
+        $key = $data['idempotency_key'] ?? null;
+        $version = isset($data['version']) ? (int) $data['version'] : null;
 
-        if ($to === $ticket->status) {
-            throw ValidationException::withMessages(['status' => "The ticket is already {$to->label()}. Pick the status to move it to."]);
-        }
+        [$from, $replayed] = DB::transaction(function () use ($ticket, $to, $user, $note, $key, $version): array {
+            self::lock($ticket);
 
-        self::requireDetails($ticket, $to, $data);
-        $from = $ticket->status;
+            // A retried request gets the first result back and writes nothing.
+            if ($key !== null && $ticket->events()->where('idempotency_key', $key)->exists()) {
+                return [$ticket->status, true];
+            }
 
-        DB::transaction(function () use ($ticket, $to, $user, $data): void {
+            self::refuseStale($ticket, $version);
+
             $from = $ticket->status;
-            $previousDecision = $ticket->decision;
-            $changes = [
+            $transition = Workflow::find($from, $to) ?? self::fail('status', "A ticket cannot move from {$from->label()} to {$to->label()}.");
+
+            abort_unless(self::mayMake($transition, $ticket, $user), 403);
+
+            if ($transition->kind === 'reopen') {
+                if ($ticket->isOpen()) {
+                    self::fail('status', 'This ticket is not closed.');
+                }
+
+                if ($ticket->device->openTicket() instanceof Ticket) {
+                    self::fail('status', 'This device already has another open ticket. Close that one first.');
+                }
+            } elseif (! $ticket->isOpen()) {
+                self::fail('status', 'This ticket is closed. Reopen it first.');
+            }
+
+            if ($ticket->on_hold && ! $transition->whileOnHold) {
+                self::fail('status', 'Release the hold first.');
+            }
+
+            if ($transition->needsReason && $note === null) {
+                self::fail('note', 'Give a reason.');
+            }
+
+            foreach ($transition->guards as $guard) {
+                $missing = Guards::check($guard, $ticket);
+
+                if ($missing !== null) {
+                    self::fail('status', $missing);
+                }
+            }
+
+            $ticket->update([
                 'status' => $to,
-                'held_from' => $to === TicketStatus::OnHold ? ($from === TicketStatus::OnHold ? $ticket->held_from : $from) : null,
-                'closed_at' => $to->isClosed() ? now() : null,
-            ];
-
-            if ($to === TicketStatus::Diagnosed) {
-                $changes['diagnosis'] = $data['diagnosis'];
-                $changes['estimated_cost'] = $data['estimated_cost'];
-            }
-
-            $changes['decision'] = match (true) {
-                $from === TicketStatus::Diagnosed && $to === TicketStatus::InRepair => 'approved',
-                $from === TicketStatus::Diagnosed && $to === TicketStatus::Cancelled => 'rejected',
-                in_array($to, [TicketStatus::Received, TicketStatus::Diagnosed], true) => null,
-                default => $ticket->decision,
-            };
-
-            if ($to === TicketStatus::Ready) {
-                $changes['final_amount'] = $data['final_amount'];
-            }
-
-            if (! empty($data['expected_delivery_on'])) {
-                $changes['expected_delivery_on'] = $data['expected_delivery_on'];
-            }
-
-            $ticket->update($changes);
+                'stage_seq' => $ticket->stage_seq + 1,
+                'version' => $ticket->version + 1,
+                'resolution' => $transition->kind === 'reopen' ? null : ($transition->resolution ?? $ticket->resolution),
+                'closed_at' => $to === TicketStatus::Cancelled ? now() : null,
+                ...self::noHold(),
+            ]);
             $ticket->events()->create([
                 'user_id' => $user->id,
-                'type' => $from->isClosed() ? 'reopened' : 'status',
+                'type' => $transition->kind === 'reopen' ? 'reopened' : 'status',
                 'from_status' => $from->value,
                 'to_status' => $to->value,
-                'note' => blank($data['note'] ?? null) ? null : $data['note'],
-                'data' => array_filter([
-                    'diagnosis' => $to === TicketStatus::Diagnosed ? $changes['diagnosis'] : null,
-                    'estimated_cost' => $to === TicketStatus::Diagnosed ? $changes['estimated_cost'] : null,
-                    'decision' => $changes['decision'] !== $previousDecision ? $changes['decision'] : null,
-                    'final_amount' => $to === TicketStatus::Ready ? $changes['final_amount'] : null,
-                ], fn (mixed $value): bool => $value !== null) ?: null,
+                'note' => $note,
+                'idempotency_key' => $key,
             ]);
+
+            return [$from, false];
         });
 
-        TicketNotifier::statusChanged($ticket, $from, $to, $user, blank($data['note'] ?? null) ? null : $data['note']);
+        if (! $replayed) {
+            TicketNotifier::statusChanged($ticket, $from, $to, $user, $note);
+        }
 
         return $ticket;
+    }
+
+    public static function hold(Ticket $ticket, HoldReason $reason, ?string $note, User $user, ?int $version = null): void
+    {
+        VendorAccess::authorize($user, VendorPermission::TicketsUpdate, $ticket);
+
+        DB::transaction(function () use ($ticket, $reason, $note, $user, $version): void {
+            self::lock($ticket);
+            self::refuseStale($ticket, $version);
+
+            if (! $ticket->isOpen() || $ticket->on_hold || ! $ticket->status->allowsHold()) {
+                self::fail('reason', 'This ticket cannot be put on hold now.');
+            }
+
+            $ticket->update(['on_hold' => true, 'hold_reason' => $reason, 'hold_note' => $note, 'hold_since' => now(), 'version' => $ticket->version + 1]);
+            $ticket->events()->create(['user_id' => $user->id, 'type' => 'hold', 'note' => $note, 'data' => ['reason' => $reason->value]]);
+        });
+    }
+
+    public static function release(Ticket $ticket, User $user, ?int $version = null): void
+    {
+        VendorAccess::authorize($user, VendorPermission::TicketsUpdate, $ticket);
+
+        DB::transaction(function () use ($ticket, $user, $version): void {
+            self::lock($ticket);
+            self::refuseStale($ticket, $version);
+
+            if (! $ticket->on_hold) {
+                self::fail('reason', 'This ticket is not on hold.');
+            }
+
+            $ticket->update([...self::noHold(), 'version' => $ticket->version + 1]);
+            $ticket->events()->create(['user_id' => $user->id, 'type' => 'release']);
+        });
     }
 
     public static function assign(Ticket $ticket, ?User $assignee, User $user): void
@@ -104,7 +171,7 @@ final class TicketWorkflow
         VendorAccess::authorize($user, VendorPermission::TicketsAssign, $ticket);
 
         if ($assignee instanceof User && $assignee->vendor_id !== $ticket->vendor_id) {
-            throw ValidationException::withMessages(['assigned_to' => 'Pick someone from this shop.']);
+            self::fail('assigned_to', 'Pick someone from this shop.');
         }
 
         $changed = $ticket->assigned_to !== $assignee?->id;
@@ -125,37 +192,6 @@ final class TicketWorkflow
         VendorAccess::authorize($user, VendorPermission::TicketsUpdate, $ticket);
 
         $ticket->events()->create(['user_id' => $user->id, 'type' => 'note', 'note' => $note, 'is_public' => $public]);
-    }
-
-    /**
-     * The customer answers the estimate from the status page (SRS FR-TK-9). It
-     * records the decision only; staff still move the ticket, so a tap never
-     * starts paid work on its own.
-     */
-    public static function customerDecision(Ticket $ticket, bool $approved, ?string $reason): void
-    {
-        if (! $ticket->awaitsCustomerDecision()) {
-            throw ValidationException::withMessages(['decision' => trans('tickets.status_page.decision_closed')]);
-        }
-
-        $decision = $approved ? 'approved' : 'rejected';
-
-        DB::transaction(function () use ($ticket, $decision, $reason): void {
-            $ticket->update(['decision' => $decision]);
-            $ticket->events()->create([
-                'type' => 'customer_decision',
-                'note' => blank($reason) ? null : $reason,
-                'data' => ['decision' => $decision, 'estimated_cost' => $ticket->estimated_cost],
-            ]);
-        });
-
-        TicketNotifier::customerActed(
-            $ticket,
-            $approved ? "Customer approved the estimate on {$ticket->number}" : "Customer declined the estimate on {$ticket->number}",
-            $approved
-                ? "The customer approved {$ticket->estimated_cost} on the status page. Move the ticket to In repair when work starts."
-                : 'The customer declined the estimate on the status page.'.(blank($reason) ? '' : " Reason: {$reason}"),
-        );
     }
 
     /**
@@ -200,31 +236,35 @@ final class TicketWorkflow
         });
     }
 
-    /**
-     * @param  array<string, mixed>  $data
-     */
-    private static function requireDetails(Ticket $ticket, TicketStatus $to, array $data): void
+    /** Refreshes the ticket under `SELECT … FOR UPDATE`, so two taps cannot both pass. */
+    public static function lock(Ticket $ticket): void
     {
-        $from = $ticket->status;
+        $fresh = Ticket::query()->lockForUpdate()->findOrFail($ticket->id);
+        $ticket->setRawAttributes($fresh->getAttributes(), true);
+    }
 
-        $missing = array_filter([
-            'diagnosis' => $to === TicketStatus::Diagnosed && blank($data['diagnosis'] ?? null) ? 'Record the diagnosis.' : null,
-            'estimated_cost' => $to === TicketStatus::Diagnosed && ! is_numeric($data['estimated_cost'] ?? null) ? 'Enter the estimated cost.' : null,
-            'final_amount' => $to === TicketStatus::Ready && ! is_numeric($data['final_amount'] ?? null) ? 'Enter the final amount.' : null,
-            'note' => match (true) {
-                filled($data['note'] ?? null) => null,
-                in_array($to, [TicketStatus::OnHold, TicketStatus::Cancelled], true) => 'Give a reason.',
-                $from->isCorrectionTo($to) => 'Say why the ticket is moving back.',
-                default => null,
-            },
-        ]);
-
-        if ($from->isClosed() && ! $to->isClosed() && $ticket->device->openTicket() instanceof Ticket) {
-            $missing['status'] = 'This device already has another open ticket. Close that one first.';
+    public static function refuseStale(Ticket $ticket, ?int $version): void
+    {
+        if ($version !== null && $version !== $ticket->version) {
+            self::fail('status', 'Someone else changed this ticket. Reload the page and try again.');
         }
+    }
 
-        if ($missing !== []) {
-            throw ValidationException::withMessages($missing);
-        }
+    private static function mayMake(Transition $transition, Ticket $ticket, User $user): bool
+    {
+        return VendorAccess::allows($user, $transition->permission, $ticket);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function noHold(): array
+    {
+        return ['on_hold' => false, 'hold_reason' => null, 'hold_note' => null, 'hold_since' => null];
+    }
+
+    private static function fail(string $field, string $message): never
+    {
+        throw ValidationException::withMessages([$field => $message]);
     }
 }

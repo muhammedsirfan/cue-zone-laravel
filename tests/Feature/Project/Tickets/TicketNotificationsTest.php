@@ -15,6 +15,7 @@ use App\Models\UserNotificationPreference;
 use App\Models\Vendor;
 use App\Notifications\CustomerTicketUpdate;
 use App\Notifications\TicketActivity;
+use App\Support\Tickets\TicketRecords;
 use App\Support\Tickets\TicketWorkflow;
 use Database\Seeders\DemoVendorSetupSeeder;
 use Database\Seeders\PermissionsSeeder;
@@ -49,29 +50,32 @@ it('emails and rings the technician a ticket is assigned to, not the person assi
 
 it('tells the assignee and the Vendor Admin about a status change, by email only when it matters', function (): void {
     $ticket = raised($this, ['assigned_to' => $this->technician->uuid]);
+    advance($this->vendor, $ticket, TicketStatus::Estimate, $this->admin);
+    inVendor($this->vendor, fn () => TicketRecords::estimate($ticket, [['kind' => 'part', 'description' => 'Panel', 'unit_price' => '300']], null, $this->admin));
     Notification::fake();
 
-    inVendor($this->vendor, fn (): Ticket => TicketWorkflow::move($ticket, TicketStatus::Diagnosed, $this->technician, ['diagnosis' => 'Bad panel', 'estimated_cost' => '300']));
+    inVendor($this->vendor, fn (): Ticket => TicketWorkflow::move($ticket, TicketStatus::Approval, $this->technician));
 
     Notification::assertSentTo($this->admin, TicketActivity::class, fn (TicketActivity $notification, array $channels): bool => in_array('mail', $channels, true));
     Notification::assertNotSentTo($this->technician, TicketActivity::class);
 
+    inVendor($this->vendor, fn () => TicketRecords::approve($ticket, 'approved', 'Ravi', 'phone', null, $this->admin));
     Notification::fake();
-    inVendor($this->vendor, fn (): Ticket => TicketWorkflow::move($ticket, TicketStatus::InRepair, $this->technician));
+    inVendor($this->vendor, fn (): Ticket => TicketWorkflow::move($ticket, TicketStatus::Repair, $this->admin));
 
-    Notification::assertSentTo($this->admin, TicketActivity::class, fn (TicketActivity $notification, array $channels): bool => ! in_array('mail', $channels, true) && in_array('database', $channels, true));
+    Notification::assertSentTo($this->technician, TicketActivity::class, fn (TicketActivity $notification, array $channels): bool => ! in_array('mail', $channels, true) && in_array('database', $channels, true));
 });
 
-it('emails a move back, with the reason', function (): void {
+it('says why a ticket moved back', function (): void {
     $ticket = raised($this, ['assigned_to' => $this->technician->uuid]);
-    inVendor($this->vendor, fn (): Ticket => TicketWorkflow::move($ticket, TicketStatus::Diagnosed, $this->admin, ['diagnosis' => 'Bad panel', 'estimated_cost' => '300']));
+    advance($this->vendor, $ticket, TicketStatus::Testing, $this->admin);
+    inVendor($this->vendor, fn () => TicketRecords::test($ticket, 'failed', null, $this->admin));
     Notification::fake();
 
-    inVendor($this->vendor, fn (): Ticket => TicketWorkflow::move($ticket, TicketStatus::Received, $this->admin, ['note' => 'Wrong ticket']));
+    inVendor($this->vendor, fn (): Ticket => TicketWorkflow::move($ticket, TicketStatus::Repair, $this->admin, ['note' => 'Still flickers']));
 
-    Notification::assertSentTo($this->technician, TicketActivity::class, fn (TicketActivity $notification, array $channels): bool => in_array('mail', $channels, true)
-        && str_contains($notification->ticket['body'], 'moved back to Received')
-        && str_contains($notification->ticket['body'], 'Wrong ticket'));
+    Notification::assertSentTo($this->technician, TicketActivity::class, fn (TicketActivity $notification): bool => str_contains($notification->ticket['body'], 'moved back to Repair')
+        && str_contains($notification->ticket['body'], 'Still flickers'));
 });
 
 it('skips the email for someone who turned ticket emails off, but keeps the bell', function (): void {
@@ -93,8 +97,7 @@ it('messages the customer at the steps they care about, by SMS only on a plan wi
     Subscription::factory()->for($this->vendor)->create(['plan_id' => $plan->id]);
     $ticket = raised($this, ['customer' => ['name' => 'Ravi', 'phone' => '+971501234567', 'email' => 'ravi@example.test']]);
 
-    inVendor($this->vendor, fn (): Ticket => TicketWorkflow::move($ticket, TicketStatus::Diagnosed, $this->admin, ['diagnosis' => 'Bad panel', 'estimated_cost' => '300']));
-    inVendor($this->vendor, fn (): Ticket => TicketWorkflow::move($ticket, TicketStatus::InRepair, $this->admin));
+    advance($this->vendor, $ticket, TicketStatus::Repair, $this->admin);
 
     Queue::assertPushed(NotifyCustomerOfTicket::class, 1);
     Queue::assertPushed(NotifyCustomerOfTicket::class, fn (NotifyCustomerOfTicket $job): bool => $job->message['phone'] === '+971501234567'
@@ -102,11 +105,22 @@ it('messages the customer at the steps they care about, by SMS only on a plan wi
         && str_contains(NotifyCustomerOfTicket::text($job->message), 'Estimated cost: AED 300.00'));
 });
 
+it('tells the technician and thanks the customer when the item is handed back', function (): void {
+    Queue::fake();
+    $ticket = raised($this, ['assigned_to' => $this->technician->uuid, 'customer' => ['name' => 'Ravi', 'phone' => '+971501234567', 'email' => 'ravi@example.test']]);
+    advance($this->vendor, $ticket, TicketStatus::Handover, $this->admin);
+    Notification::fake();
+
+    inVendor($this->vendor, fn () => TicketRecords::handover($ticket, 'Ravi', null, null, $this->admin));
+
+    Notification::assertSentTo($this->technician, TicketActivity::class);
+    Queue::assertPushed(NotifyCustomerOfTicket::class, fn (NotifyCustomerOfTicket $job): bool => str_contains(NotifyCustomerOfTicket::text($job->message), 'has been delivered'));
+});
+
 it('sends nothing to a customer with no email when the plan has no SMS', function (): void {
     Queue::fake();
-    $ticket = raised($this);
 
-    inVendor($this->vendor, fn (): Ticket => TicketWorkflow::move($ticket, TicketStatus::Ready, $this->admin, ['final_amount' => '200']));
+    advance($this->vendor, raised($this), TicketStatus::Handover, $this->admin);
 
     Queue::assertNotPushed(NotifyCustomerOfTicket::class);
 });

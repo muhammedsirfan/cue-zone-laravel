@@ -530,3 +530,41 @@ function intake(App\Models\ServiceTemplate $template, array $overrides = []): ar
         ...$overrides,
     ];
 }
+
+/**
+ * Walks a ticket forward, writing the record each step needs, until it reaches
+ * `$to`. The user must be a Vendor Admin of the ticket's shop.
+ */
+function advance(App\Models\Vendor $vendor, App\Models\Ticket $ticket, App\Enums\TicketStatus $to, App\Models\User $user): App\Models\Ticket
+{
+    return inVendor($vendor, function () use ($ticket, $to, $user): App\Models\Ticket {
+        $records = App\Support\Tickets\TicketRecords::class;
+        $workflow = App\Support\Tickets\TicketWorkflow::class;
+
+        while ($ticket->refresh()->status !== $to) {
+            $next = match ($ticket->status) {
+                App\Enums\TicketStatus::Intake => App\Enums\TicketStatus::Inspection,
+                App\Enums\TicketStatus::Inspection => App\Enums\TicketStatus::Estimate,
+                App\Enums\TicketStatus::Estimate => App\Enums\TicketStatus::Approval,
+                App\Enums\TicketStatus::Approval => App\Enums\TicketStatus::Repair,
+                App\Enums\TicketStatus::Repair => App\Enums\TicketStatus::Testing,
+                App\Enums\TicketStatus::Testing => App\Enums\TicketStatus::Handover,
+                default => throw new LogicException("Cannot advance from {$ticket->status->value}."),
+            };
+
+            match ($ticket->status) {
+                App\Enums\TicketStatus::Intake => $ticket->assigned_to ?? $ticket->update(['assigned_to' => $user->id]),
+                App\Enums\TicketStatus::Inspection => $records::inspect($ticket, 'Bad panel', $user),
+                App\Enums\TicketStatus::Estimate => $records::estimate($ticket, [['kind' => 'part', 'description' => 'Panel', 'unit_price' => '300']], null, $user),
+                App\Enums\TicketStatus::Approval => $ticket->currentApproval() ?? $records::approve($ticket, 'approved', 'Ravi', 'phone', null, $user),
+                App\Enums\TicketStatus::Repair => $records::repair($ticket, 'Replaced the panel', $user),
+                App\Enums\TicketStatus::Testing => $records::test($ticket, 'passed', null, $user),
+                default => null,
+            };
+
+            $workflow::move($ticket, $next, $user);
+        }
+
+        return $ticket;
+    });
+}

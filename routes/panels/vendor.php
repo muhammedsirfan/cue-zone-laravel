@@ -36,10 +36,16 @@ Route::prefix('vendor')
         Route::get('callbacks', [CallbackController::class, 'index'])->name('callbacks.index');
         Route::post('callbacks/{callback}/done', [CallbackController::class, 'done'])->name('callbacks.done');
 
+        // Every route an XForm posts to needs `precognitive`, or validating as the
+        // user types runs the action and saves it.
         Route::post('tickets/{ticket}/transition', [TicketController::class, 'transition'])->middleware('precognitive')->name('tickets.transition');
-        Route::post('tickets/{ticket}/assign', [TicketController::class, 'assign'])->name('tickets.assign');
+        Route::post('tickets/{ticket}/records/{type}', [TicketController::class, 'record'])
+            ->whereIn('type', ['inspection', 'estimate', 'approval', 'repair', 'test', 'handover'])->middleware('precognitive')->name('tickets.record');
+        Route::post('tickets/{ticket}/hold', [TicketController::class, 'hold'])->middleware('precognitive')->name('tickets.hold');
+        Route::delete('tickets/{ticket}/hold', [TicketController::class, 'release'])->name('tickets.release');
+        Route::post('tickets/{ticket}/assign', [TicketController::class, 'assign'])->middleware('precognitive')->name('tickets.assign');
         Route::get('tickets/{ticket}/job-card', [TicketController::class, 'jobCard'])->name('tickets.job-card');
-        Route::post('tickets/{ticket}/notes', [TicketController::class, 'note'])->name('tickets.note');
+        Route::post('tickets/{ticket}/notes', [TicketController::class, 'note'])->middleware('precognitive')->name('tickets.note');
         Route::resource('tickets', TicketController::class)->only(['index', 'create', 'store', 'show'])->middleware('precognitive');
 
         // Shop setup and billing are the Vendor Admin's business, not their staff's.

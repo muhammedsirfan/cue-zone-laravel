@@ -5,16 +5,25 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Vendor;
 
 use App\Enums\AccessScope;
+use App\Enums\HoldReason;
 use App\Enums\TicketStatus;
 use App\Enums\VendorPermission;
 use App\Helpers\Toast;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Vendor\RecordRequest;
 use App\Http\Requests\Vendor\StoreTicketRequest;
 use App\Http\Requests\Vendor\TransitionRequest;
+use App\Models\Approval;
 use App\Models\CallbackRequest;
+use App\Models\Estimate;
+use App\Models\EstimateLine;
+use App\Models\Handover;
+use App\Models\Inspection;
+use App\Models\RepairEntry;
 use App\Models\ServiceDevice;
 use App\Models\ServiceTemplate;
 use App\Models\TemplateField;
+use App\Models\TestResult;
 use App\Models\Ticket;
 use App\Models\TicketEvent;
 use App\Models\User;
@@ -25,6 +34,7 @@ use App\Support\Tenancy\VendorContext;
 use App\Support\Tickets\DeviceQr;
 use App\Support\Tickets\TemplateForm;
 use App\Support\Tickets\TicketIntake;
+use App\Support\Tickets\TicketRecords;
 use App\Support\Tickets\TicketWorkflow;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -117,7 +127,7 @@ final class TicketController extends Controller
         $user = $request->user();
         VendorAccess::authorize($user, VendorPermission::TicketsView, $ticket);
 
-        $ticket->load(['customer', 'device', 'template.fields', 'assignee', 'creator', 'events.user', 'callbacks.handler']);
+        $ticket->load(['customer', 'device', 'template.fields', 'assignee', 'creator', 'events.user', 'callbacks.handler', 'inspections.author', 'estimates.author', 'estimates.lines', 'approvals.author', 'repairEntries.author', 'testResults.author', 'handovers.author']);
 
         return Inertia::render('vendor/tickets/show', [
             'ticket' => [
@@ -125,12 +135,17 @@ final class TicketController extends Controller
                 'number' => $ticket->number,
                 'status' => $ticket->status->value,
                 'status_label' => $ticket->status->label(),
-                'held_from' => $ticket->held_from?->label(),
+                'version' => $ticket->version,
+                'priority' => $ticket->priority,
+                'is_open' => $ticket->isOpen(),
+                'on_hold' => $ticket->on_hold,
+                'hold_reason' => $ticket->hold_reason?->label(),
+                'hold_note' => $ticket->hold_note,
+                'hold_since' => $ticket->hold_since?->toIso8601String(),
+                'resolution' => $ticket->resolution?->label(),
                 'problem' => $ticket->problem,
                 'template' => $ticket->template->name,
-                'diagnosis' => $ticket->diagnosis,
                 'estimated_cost' => $ticket->estimated_cost,
-                'decision' => $ticket->decision,
                 'final_amount' => $ticket->final_amount,
                 'expected_delivery_on' => $ticket->expected_delivery_on?->toDateString(),
                 'created_at' => $ticket->created_at?->toIso8601String(),
@@ -167,10 +182,16 @@ final class TicketController extends Controller
                 'handled_at' => $callback->handled_at?->toIso8601String(),
                 'at' => $callback->created_at?->toIso8601String(),
             ]),
-            'nextStatuses' => $this->statusOptions($ticket, TicketWorkflow::nextFor($ticket, $user)),
+            'records' => $this->records($ticket),
+            'moves' => array_map(fn (array $move): array => [...$move, 'to' => $move['to']->value], TicketWorkflow::availableFor($ticket, $user)),
+            'forms' => $this->openForms($ticket, $user),
+            'holdReasons' => HoldReason::options(),
+            'taxPercent' => (string) VendorSetting::current()->tax_percent,
             'can' => [
                 'assign' => VendorAccess::allows($user, VendorPermission::TicketsAssign, $ticket),
                 'note' => VendorAccess::allows($user, VendorPermission::TicketsUpdate, $ticket),
+                'hold' => ! $ticket->on_hold && $ticket->isOpen() && $ticket->status->allowsHold() && VendorAccess::allows($user, VendorPermission::TicketsUpdate, $ticket),
+                'release' => $ticket->on_hold && VendorAccess::allows($user, VendorPermission::TicketsUpdate, $ticket),
             ],
             'staff' => $this->staffOptions($context),
         ]);
@@ -230,6 +251,47 @@ final class TicketController extends Controller
         return to_route('vendor.tickets.show', $ticket);
     }
 
+    /** One stage record; TicketRecords checks the step and the permission. */
+    public function record(RecordRequest $request, Ticket $ticket, string $type): RedirectResponse
+    {
+        $user = $request->user();
+        VendorAccess::authorize($user, VendorPermission::TicketsView, $ticket);
+        $data = $request->validated();
+
+        match ($type) {
+            'inspection' => TicketRecords::inspect($ticket, $data['findings'], $user),
+            'estimate' => TicketRecords::estimate($ticket, array_values($data['lines']), $data['notes'] ?? null, $user),
+            'approval' => TicketRecords::approve($ticket, $data['decision'], $data['decided_by_name'], $data['channel'], $data['reason'] ?? null, $user),
+            'repair' => TicketRecords::repair($ticket, $data['notes'], $user),
+            'test' => TicketRecords::test($ticket, $data['outcome'], $data['notes'] ?? null, $user),
+            default => TicketRecords::handover($ticket, $data['collected_by_name'], isset($data['amount_collected']) ? (string) $data['amount_collected'] : null, $data['notes'] ?? null, $user),
+        };
+
+        Toast::success('Saved.');
+
+        return to_route('vendor.tickets.show', $ticket);
+    }
+
+    public function hold(Request $request, Ticket $ticket): RedirectResponse
+    {
+        $data = $request->validate([
+            'reason' => ['required', Rule::enum(HoldReason::class)],
+            'note' => ['nullable', 'string', 'max:500'],
+            'version' => ['nullable', 'integer'],
+        ]);
+
+        TicketWorkflow::hold($ticket, HoldReason::from($data['reason']), $data['note'] ?? null, $request->user(), isset($data['version']) ? (int) $data['version'] : null);
+
+        return back();
+    }
+
+    public function release(Request $request, Ticket $ticket): RedirectResponse
+    {
+        TicketWorkflow::release($ticket, $request->user());
+
+        return back();
+    }
+
     public function assign(Request $request, Ticket $ticket, VendorContext $context): RedirectResponse
     {
         VendorAccess::authorize($request->user(), VendorPermission::TicketsAssign, $ticket);
@@ -262,24 +324,76 @@ final class TicketController extends Controller
     }
 
     /**
-     * The current status first, so the form opens on it, then every status it can move to.
-     *
-     * @param  list<TicketStatus>  $targets
-     * @return list<array{label: string, value: string, needs_reason: bool}>
+     * @return array<string, mixed>
      */
-    private function statusOptions(Ticket $ticket, array $targets): array
+    private function records(Ticket $ticket): array
     {
-        if ($targets === []) {
+        $by = fn (Inspection|Estimate|Approval|RepairEntry|TestResult|Handover $record): array => [
+            'id' => $record->id,
+            'by' => $record->author?->name,
+            'at' => $record->created_at?->toIso8601String(),
+        ];
+        $estimate = $ticket->estimates->first();
+        $approval = $estimate instanceof Estimate ? $ticket->approvals->firstWhere('estimate_id', $estimate->id) : null;
+        $handover = $ticket->handovers->first();
+
+        return [
+            'inspections' => $ticket->inspections->map(fn (Inspection $record): array => [...$by($record), 'findings' => $record->findings])->all(),
+            'estimate' => $estimate instanceof Estimate ? [
+                ...$by($estimate),
+                'subtotal' => $estimate->subtotal,
+                'tax_percent' => $estimate->tax_percent,
+                'tax_amount' => $estimate->tax_amount,
+                'total' => $estimate->total,
+                'notes' => $estimate->notes,
+                'lines' => $estimate->lines->map(fn (EstimateLine $line): array => [
+                    'id' => $line->id,
+                    'kind' => $line->kind,
+                    'description' => $line->description,
+                    'quantity' => $line->quantity,
+                    'unit_price' => $line->unit_price,
+                    'line_total' => $line->line_total,
+                ])->all(),
+            ] : null,
+            'approval' => $approval instanceof Approval ? [
+                ...$by($approval),
+                'decision' => $approval->decision,
+                'decided_by_name' => $approval->decided_by_name,
+                'channel' => $approval->channel,
+                'reason' => $approval->reason,
+            ] : null,
+            'repairs' => $ticket->repairEntries->map(fn (RepairEntry $record): array => [...$by($record), 'notes' => $record->notes])->all(),
+            'tests' => $ticket->testResults->map(fn (TestResult $record): array => [...$by($record), 'outcome' => $record->outcome, 'notes' => $record->notes])->all(),
+            'handover' => $handover instanceof Handover ? [
+                ...$by($handover),
+                'collected_by_name' => $handover->collected_by_name,
+                'amount_collected' => $handover->amount_collected,
+                'notes' => $handover->notes,
+            ] : null,
+        ];
+    }
+
+    /**
+     * The records this user may add at the ticket's current step.
+     *
+     * @return list<string>
+     */
+    private function openForms(Ticket $ticket, User $user): array
+    {
+        if (! $ticket->isOpen()) {
             return [];
         }
 
-        return [
-            ['label' => "{$ticket->status->label()} (current)", 'value' => $ticket->status->value, 'needs_reason' => false],
-            ...array_map(fn (TicketStatus $status): array => [
-                'label' => $status->label(),
-                'value' => $status->value,
-                'needs_reason' => in_array($status, [TicketStatus::OnHold, TicketStatus::Cancelled], true) || $ticket->status->isCorrectionTo($status),
-            ], $targets),
-        ];
+        $forms = match ($ticket->status) {
+            TicketStatus::Inspection => ['inspection' => VendorPermission::InspectionRecord],
+            TicketStatus::Estimate => ['estimate' => VendorPermission::EstimateCreate],
+            TicketStatus::Approval => ['approval' => VendorPermission::ApprovalRecord, 'estimate' => VendorPermission::EstimateCreate],
+            TicketStatus::Repair => ['repair' => VendorPermission::RepairRecord],
+            TicketStatus::Testing => ['test' => VendorPermission::TestRecord],
+            TicketStatus::Handover => ['handover' => VendorPermission::HandoverRecord],
+            default => [],
+        };
+
+        return array_keys(array_filter($forms, fn (VendorPermission $permission): bool => VendorAccess::allows($user, $permission, $ticket)));
     }
 }

@@ -54,7 +54,7 @@ final class TicketIntake
                 'service_device_id' => $device->id,
                 'vendor_customer_id' => $customer->id,
                 'service_template_id' => $template->id,
-                'status' => TicketStatus::Received,
+                'status' => TicketStatus::Intake,
                 'problem' => $data['problem'],
                 'visit_details' => TemplateForm::answers($template, FieldScope::Visit, $data['visit'] ?? []),
                 'assigned_to' => $data['assigned_to'] ?? null,
@@ -65,7 +65,7 @@ final class TicketIntake
             $ticket->events()->create([
                 'user_id' => $user->id,
                 'type' => 'created',
-                'to_status' => TicketStatus::Received->value,
+                'to_status' => TicketStatus::Intake->value,
                 'note' => $data['problem'],
             ]);
 

@@ -15,6 +15,13 @@ enum VendorPermission: string
     case TicketsUpdate = 'tickets.update';
     case TicketsAssign = 'tickets.assign';
     case Customers = 'customers';
+    case InspectionRecord = 'inspection.record';
+    case EstimateCreate = 'estimate.create';
+    case ApprovalRecord = 'approval.record';
+    case RepairRecord = 'repair.record';
+    case TestRecord = 'test.record';
+    case HandoverRecord = 'handover.record';
+    case TicketsReopen = 'tickets.reopen';
 
     /**
      * @return list<array{key: string, label: string, scopes: list<array{label: string, value: string}>}>
@@ -36,6 +43,13 @@ enum VendorPermission: string
             self::TicketsUpdate => 'Work on tickets (change status, add notes)',
             self::TicketsAssign => 'Assign tickets to staff',
             self::Customers => 'Customers and devices',
+            self::InspectionRecord => 'Record inspections',
+            self::EstimateCreate => 'Make estimates',
+            self::ApprovalRecord => "Record the customer's decision",
+            self::RepairRecord => 'Record repair work',
+            self::TestRecord => 'Record test results',
+            self::HandoverRecord => 'Record the handover',
+            self::TicketsReopen => 'Reopen closed tickets',
         };
     }
 
@@ -45,7 +59,8 @@ enum VendorPermission: string
     public function scopes(): array
     {
         return match ($this) {
-            self::TicketsView, self::TicketsUpdate => AccessScope::cases(),
+            self::TicketsView, self::TicketsUpdate, self::InspectionRecord, self::EstimateCreate,
+            self::RepairRecord, self::TestRecord => AccessScope::cases(),
             default => [AccessScope::None, AccessScope::All],
         };
     }

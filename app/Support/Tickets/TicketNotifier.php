@@ -6,6 +6,7 @@ namespace App\Support\Tickets;
 
 use App\Enums\PlanFeature;
 use App\Enums\ProjectRole;
+use App\Enums\TicketResolution;
 use App\Enums\TicketStatus;
 use App\Jobs\NotifyCustomerOfTicket;
 use App\Models\Ticket;
@@ -24,10 +25,10 @@ use Illuminate\Support\Facades\Notification;
 final class TicketNotifier
 {
     /** Steps the customer is told about. */
-    public const array CUSTOMER_STATUSES = [TicketStatus::Diagnosed, TicketStatus::Ready, TicketStatus::Delivered, TicketStatus::Cancelled];
+    public const array CUSTOMER_STATUSES = [TicketStatus::Approval, TicketStatus::Handover, TicketStatus::Cancelled];
 
     /** Status changes worth an email and a push to staff; the rest only ring the bell. */
-    private const array STAFF_EMAIL_STATUSES = [TicketStatus::Diagnosed, TicketStatus::Ready, TicketStatus::Cancelled];
+    private const array STAFF_EMAIL_STATUSES = [TicketStatus::Approval, TicketStatus::Handover, TicketStatus::Cancelled];
 
     public static function assigned(Ticket $ticket, User $assignee, User $actor): void
     {
@@ -45,8 +46,13 @@ final class TicketNotifier
 
     public static function statusChanged(Ticket $ticket, TicketStatus $from, TicketStatus $to, User $actor, ?string $note): void
     {
-        $correction = $from->isCorrectionTo($to);
-        $verb = $from->isClosed() ? 'reopened as' : ($correction ? 'moved back to' : 'moved to');
+        $kind = Workflow::find($from, $to)?->kind;
+        $correction = in_array($kind, ['back', 'reopen'], true);
+        $verb = match ($kind) {
+            'reopen' => 'reopened as',
+            'back' => 'moved back to',
+            default => 'moved to',
+        };
         $body = "{$actor->name} {$verb} {$to->label()} (was {$from->label()}).".($note === null ? '' : " Reason: {$note}");
 
         $recipients = self::staffFor($ticket)->reject(fn (User $user): bool => $user->is($actor));
@@ -61,6 +67,18 @@ final class TicketNotifier
         if (in_array($to, self::CUSTOMER_STATUSES, true)) {
             self::customer($ticket, $to);
         }
+    }
+
+    /** The item has left the shop: thank the customer. */
+    public static function handedOver(Ticket $ticket, User $actor): void
+    {
+        $recipients = self::staffFor($ticket)->reject(fn (User $user): bool => $user->is($actor));
+
+        if ($recipients->isNotEmpty()) {
+            Notification::send($recipients, new TicketActivity(self::snapshot($ticket, $actor, "Ticket {$ticket->number} is closed", "{$actor->name} handed the item back."), important: false));
+        }
+
+        self::customer($ticket, TicketStatus::Handover, 'delivered');
     }
 
     /** Something the customer did on the status page, for the assignee and the Vendor Admins. */
@@ -91,7 +109,7 @@ final class TicketNotifier
         return $admins->push($assignee)->filter()->unique('id')->values();
     }
 
-    private static function customer(Ticket $ticket, TicketStatus $to): void
+    private static function customer(Ticket $ticket, TicketStatus $to, ?string $key = null): void
     {
         $ticket->loadMissing(['customer', 'device', 'vendor.subscription.plan']);
         $vendor = $ticket->vendor;
@@ -104,15 +122,22 @@ final class TicketNotifier
         }
 
         $locale = in_array($customer->preferred_language, ['en', 'ar'], true) ? $customer->preferred_language : 'en';
-        $amount = match ($to) {
-            TicketStatus::Diagnosed => $ticket->estimated_cost,
-            TicketStatus::Ready => $ticket->final_amount,
+        // Which message of lang/{en,ar}/tickets.php this is.
+        $key ??= match ($to) {
+            TicketStatus::Approval => 'diagnosed',
+            TicketStatus::Handover => 'ready',
+            default => 'cancelled',
+        };
+        $amount = match ($key) {
+            'diagnosed' => $ticket->estimated_cost,
+            'ready' => $ticket->resolution === TicketResolution::Repaired ? $ticket->estimated_cost : null,
             default => null,
         };
 
         NotifyCustomerOfTicket::dispatch([
             'locale' => $locale,
             'status' => $to->value,
+            'template' => $key,
             'phone' => $sms ? $customer->phone : null,
             'email' => $customer->email,
             'shop' => VendorSetting::current()->display_name ?: $vendor->name,

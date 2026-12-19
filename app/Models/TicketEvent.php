@@ -25,7 +25,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property ?\Carbon\CarbonInterface $created_at
  * @property-read ?User $user
  */
-#[Fillable(['ticket_id', 'user_id', 'type', 'from_status', 'to_status', 'note', 'is_public', 'data'])]
+#[Fillable(['ticket_id', 'user_id', 'type', 'from_status', 'to_status', 'note', 'is_public', 'idempotency_key', 'data'])]
 final class TicketEvent extends Model
 {
     use BelongsToVendor;

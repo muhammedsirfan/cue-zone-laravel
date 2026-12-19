@@ -19,6 +19,7 @@ type Settings = {
   email: string | null;
   address: string | null;
   tax_number: string | null;
+  tax_percent: string | null;
   ticket_terms: string | null;
 };
 
@@ -63,6 +64,14 @@ export default function Branding({ settings }: { settings: Settings }) {
           <XFormInput label="Phone" name="phone" />
           <XFormInput label="Email" name="email" type="email" />
           <XFormInput label="Tax / VAT / GST number" name="tax_number" />
+          <XFormInput
+            description="Added to every estimate. 0 means no tax."
+            label="Tax percent"
+            max={100}
+            min={0}
+            name="tax_percent"
+            type="number"
+          />
           <XFormTextArea
             label="Address"
             name="address"

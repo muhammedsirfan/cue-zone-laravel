@@ -22,7 +22,7 @@ final class SettingsController extends Controller
 
         return Inertia::render('vendor/settings/branding', [
             'settings' => [
-                ...$settings->only(['display_name', 'logo', 'brand_color', 'phone', 'email', 'address', 'tax_number', 'ticket_terms']),
+                ...$settings->only(['display_name', 'logo', 'brand_color', 'phone', 'email', 'address', 'tax_number', 'tax_percent', 'ticket_terms']),
                 'logo_url' => $settings->logoUrl(),
             ],
         ]);
@@ -46,6 +46,7 @@ final class SettingsController extends Controller
             'email' => $data['email'] ?? null,
             'address' => $data['address'] ?? null,
             'tax_number' => $data['tax_number'] ?? null,
+            'tax_percent' => $data['tax_percent'] ?? 0,
             'ticket_terms' => $data['ticket_terms'] ?? null,
         ]);
 

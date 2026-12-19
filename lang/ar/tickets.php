@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 return [
     'status' => [
-        'received' => 'تم الاستلام',
-        'diagnosed' => 'تم الفحص',
-        'in_repair' => 'قيد الإصلاح',
-        'ready' => 'جاهز للاستلام',
-        'delivered' => 'تم التسليم',
-        'on_hold' => 'معلّق',
+        'intake' => 'تم الاستلام',
+        'inspection' => 'قيد الفحص',
+        'estimate' => 'إعداد التقدير',
+        'approval' => 'بانتظار موافقتك',
+        'repair' => 'قيد الإصلاح',
+        'testing' => 'قيد الاختبار',
+        'handover' => 'جاهز للاستلام',
         'cancelled' => 'ملغى',
     ],
     'status_page' => [

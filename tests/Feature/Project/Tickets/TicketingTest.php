@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Enums\AccessScope;
 use App\Enums\ProjectRole;
+use App\Enums\TicketResolution;
 use App\Enums\TicketStatus;
 use App\Enums\VendorPermission;
 use App\Models\ServiceDevice;
@@ -12,8 +13,13 @@ use App\Models\Ticket;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Models\VendorRole;
+use App\Models\VendorSetting;
+use App\Support\Tickets\TicketRecords;
+use App\Support\Tickets\TicketWorkflow;
 use Database\Seeders\DemoVendorSetupSeeder;
 use Database\Seeders\PermissionsSeeder;
+use Illuminate\Testing\TestResponse;
+use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function (): void {
     $this->seed(PermissionsSeeder::class);
@@ -29,7 +35,7 @@ it('raises a ticket, creating the customer and a QR device', function (): void {
     $ticket = inVendor($this->vendor, fn () => Ticket::query()->with('device', 'customer')->sole());
 
     expect($ticket->number)->toStartWith('TKT-')
-        ->and($ticket->status)->toBe(TicketStatus::Received)
+        ->and($ticket->status)->toBe(TicketStatus::Intake)
         ->and($ticket->device->code)->toStartWith('DEV-')
         ->and($ticket->device->serial)->toBe('SN123')
         ->and(mb_strlen($ticket->device->qr_token))->toBe(40)
@@ -56,39 +62,138 @@ it('allows one open ticket per device unless the Vendor Admin overrides', functi
     expect(inVendor($this->vendor, fn () => Ticket::query()->count()))->toBe(2);
 });
 
-it('moves a ticket through the workflow and needs details for each step', function (): void {
-    $ticket = inVendor($this->vendor, fn () => Ticket::factory()->create());
-
-    $this->actingAs($this->admin);
-    $this->post(route('vendor.tickets.transition', $ticket), ['status' => 'diagnosed'])->assertSessionHasErrors(['diagnosis', 'estimated_cost']);
-    $this->post(route('vendor.tickets.transition', $ticket), ['status' => 'diagnosed', 'diagnosis' => 'Bad panel', 'estimated_cost' => '450'])->assertSessionHasNoErrors();
-    $this->post(route('vendor.tickets.transition', $ticket), ['status' => 'in_repair'])->assertSessionHasNoErrors();
-    $this->post(route('vendor.tickets.transition', $ticket), ['status' => 'ready'])->assertSessionHasErrors('final_amount');
-    $this->post(route('vendor.tickets.transition', $ticket), ['status' => 'ready', 'final_amount' => '400'])->assertSessionHasNoErrors();
-
-    $ticket = inVendor($this->vendor, fn () => $ticket->fresh('events'));
-
-    expect($ticket->status)->toBe(TicketStatus::Ready)
-        ->and($ticket->decision)->toBe('approved')
-        ->and($ticket->final_amount)->toBe('400.00')
-        ->and($ticket->events)->toHaveCount(3);
-});
-
-it('lets a mistaken move be undone with a reason, and logs both', function (): void {
+it('walks a ticket from intake to handover through the screens', function (): void {
     $technician = vendorUser($this->vendor, ProjectRole::VendorStaff, 'Technician');
     $ticket = inVendor($this->vendor, fn () => Ticket::factory()->create(['assigned_to' => $technician->id]));
+    $move = fn (string $status): TestResponse => $this->post(route('vendor.tickets.transition', $ticket), ['status' => $status]);
+    $record = fn (string $type, array $data): TestResponse => $this->post(route('vendor.tickets.record', ['ticket' => $ticket, 'type' => $type]), $data);
 
-    $this->actingAs($technician);
-    $this->post(route('vendor.tickets.transition', $ticket), ['status' => 'delivered'])->assertSessionHasNoErrors();
-    $this->post(route('vendor.tickets.transition', $ticket), ['status' => 'received'])->assertSessionHasErrors('note');
-    $this->post(route('vendor.tickets.transition', $ticket), ['status' => 'received', 'note' => 'Clicked the wrong status'])->assertSessionHasNoErrors();
+    $this->actingAs($this->admin);
+    $move('inspection')->assertSessionHasNoErrors();
+    $move('estimate')->assertSessionHasErrors(['status' => 'Record the inspection findings first.']);
+    $record('inspection', ['findings' => 'Bad panel'])->assertSessionHasNoErrors();
+    $move('estimate')->assertSessionHasNoErrors();
+    $record('estimate', ['lines' => [
+        ['kind' => 'part', 'description' => 'Panel', 'quantity' => '2', 'unit_price' => '100.10'],
+        ['kind' => 'labour', 'description' => 'Fitting', 'quantity' => null, 'unit_price' => '50'],
+    ]])->assertSessionHasNoErrors();
+    $move('approval')->assertSessionHasNoErrors();
+    $move('repair')->assertSessionHasErrors(['status' => "Record the customer's approval first."]);
+    $record('approval', ['decision' => 'approved', 'decided_by_name' => 'Ravi', 'channel' => 'phone'])->assertSessionHasNoErrors();
+    $move('repair')->assertSessionHasNoErrors();
+    $record('repair', ['notes' => 'Replaced'])->assertSessionHasNoErrors();
+    $move('testing')->assertSessionHasNoErrors();
+    $record('test', ['outcome' => 'failed', 'notes' => 'Still flickers'])->assertSessionHasNoErrors();
+    $move('handover')->assertSessionHasErrors('status');
+    $move('repair')->assertSessionHasNoErrors();
+    // The first repair entry belongs to the earlier visit, so a new one is needed.
+    $move('testing')->assertSessionHasErrors(['status' => 'Record the repair work first.']);
+    $record('repair', ['notes' => 'Reseated the cable'])->assertSessionHasNoErrors();
+    $move('testing')->assertSessionHasNoErrors();
+    $record('test', ['outcome' => 'passed'])->assertSessionHasNoErrors();
+    $move('handover')->assertSessionHasNoErrors();
+    $record('handover', ['collected_by_name' => 'Ravi'])->assertSessionHasNoErrors();
 
-    $ticket = inVendor($this->vendor, fn () => $ticket->fresh('events'));
+    $ticket = inVendor($this->vendor, fn () => $ticket->fresh());
 
-    expect($ticket->status)->toBe(TicketStatus::Received)
-        ->and($ticket->closed_at)->toBeNull()
-        ->and($ticket->events->sortBy('id')->pluck('to_status')->all())->toBe(['delivered', 'received'])
-        ->and($ticket->events->sortByDesc('id')->first()->note)->toBe('Clicked the wrong status');
+    expect($ticket->status)->toBe(TicketStatus::Handover)
+        ->and($ticket->isOpen())->toBeFalse()
+        ->and($ticket->resolution)->toBe(TicketResolution::Repaired)
+        ->and($ticket->estimated_cost)->toBe('250.20')
+        ->and($ticket->final_amount)->toBe('250.20');
+
+    $this->get(route('vendor.tickets.show', $ticket))->assertInertia(fn (Assert $page): Assert => $page
+        ->where('records.estimate.total', '250.20')
+        ->where('records.handover.collected_by_name', 'Ravi')
+        ->where('forms', []));
+});
+
+it('saves nothing while a form is only being validated as the user types', function (): void {
+    $ticket = inVendor($this->vendor, fn () => Ticket::factory()->create());
+    advance($this->vendor, $ticket, TicketStatus::Inspection, $this->admin);
+    $events = inVendor($this->vendor, fn () => $ticket->events()->count());
+    $this->actingAs($this->admin)->withPrecognition();
+
+    foreach ([
+        [route('vendor.tickets.record', ['ticket' => $ticket, 'type' => 'inspection']), ['findings' => 'Half typ']],
+        [route('vendor.tickets.note', $ticket), ['note' => 'Half typ']],
+        [route('vendor.tickets.hold', $ticket), ['reason' => 'waiting_parts']],
+        [route('vendor.tickets.assign', $ticket), ['assigned_to' => null]],
+    ] as [$url, $data]) {
+        $this->post($url, $data)->assertSuccessfulPrecognition();
+    }
+
+    expect(inVendor($this->vendor, fn () => [$ticket->events()->count(), $ticket->inspections()->count(), $ticket->fresh()->on_hold]))
+        ->toBe([$events, 0, false]);
+});
+
+it('adds the shop tax to an estimate', function (): void {
+    inVendor($this->vendor, fn () => VendorSetting::current()->update(['tax_percent' => 5]));
+    $ticket = inVendor($this->vendor, fn () => Ticket::factory()->create());
+
+    advance($this->vendor, $ticket, TicketStatus::Approval, $this->admin);
+
+    $estimate = inVendor($this->vendor, fn () => $ticket->currentEstimate());
+
+    expect($estimate->tax_amount)->toBe('15.00')->and($estimate->total)->toBe('315.00');
+});
+
+it('returns a refused item unrepaired and charges nothing', function (): void {
+    $ticket = inVendor($this->vendor, fn () => Ticket::factory()->create());
+    advance($this->vendor, $ticket, TicketStatus::Approval, $this->admin);
+
+    inVendor($this->vendor, function () use ($ticket): void {
+        TicketRecords::approve($ticket, 'rejected', 'Ravi', 'phone', 'Too dear', $this->admin);
+        TicketWorkflow::move($ticket, TicketStatus::Handover, $this->admin);
+        TicketRecords::handover($ticket, 'Ravi', null, null, $this->admin);
+    });
+
+    expect($ticket->resolution)->toBe(TicketResolution::ReturnedUnrepaired)->and($ticket->final_amount)->toBeNull();
+});
+
+it('blocks moves while a ticket is on hold, but still allows cancelling', function (): void {
+    $ticket = inVendor($this->vendor, fn () => Ticket::factory()->create());
+    advance($this->vendor, $ticket, TicketStatus::Inspection, $this->admin);
+    inVendor($this->vendor, fn () => TicketRecords::inspect($ticket, 'Bad panel', $this->admin));
+
+    $this->actingAs($this->admin);
+    $this->post(route('vendor.tickets.hold', $ticket), ['reason' => 'waiting_parts'])->assertSessionHasNoErrors();
+    $this->post(route('vendor.tickets.transition', $ticket), ['status' => 'estimate'])->assertSessionHasErrors(['status' => 'Release the hold first.']);
+    $this->delete(route('vendor.tickets.release', $ticket))->assertSessionHasNoErrors();
+    $this->post(route('vendor.tickets.hold', $ticket), ['reason' => 'waiting_customer']);
+    $this->post(route('vendor.tickets.transition', $ticket), ['status' => 'cancelled'])->assertSessionHasErrors('note');
+    $this->post(route('vendor.tickets.transition', $ticket), ['status' => 'cancelled', 'note' => 'Gave up'])->assertSessionHasNoErrors();
+
+    $ticket = inVendor($this->vendor, fn () => $ticket->fresh());
+
+    expect($ticket->on_hold)->toBeFalse()->and($ticket->isOpen())->toBeFalse();
+});
+
+it('ignores a retried move and refuses a stale page', function (): void {
+    $ticket = inVendor($this->vendor, fn () => Ticket::factory()->create(['assigned_to' => $this->admin->id]));
+    $payload = ['status' => 'inspection', 'version' => 1, 'idempotency_key' => 'tap-1'];
+
+    $this->actingAs($this->admin);
+    $this->post(route('vendor.tickets.transition', $ticket), $payload)->assertSessionHasNoErrors();
+    $this->post(route('vendor.tickets.transition', $ticket), $payload)->assertSessionHasNoErrors();
+    $this->post(route('vendor.tickets.transition', $ticket), ['status' => 'cancelled', 'note' => 'x', 'version' => 1])->assertSessionHasErrors('status');
+
+    expect(inVendor($this->vendor, fn () => $ticket->events()->count()))->toBe(1);
+});
+
+it('reopens a closed ticket only with a reason and the permission', function (): void {
+    $receptionist = vendorUser($this->vendor, ProjectRole::VendorStaff, 'Receptionist');
+    $manager = vendorUser($this->vendor, ProjectRole::VendorStaff, 'Manager');
+    $ticket = inVendor($this->vendor, fn () => Ticket::factory()->create());
+    inVendor($this->vendor, fn () => TicketWorkflow::move($ticket, TicketStatus::Cancelled, $this->admin, ['note' => 'Mistake']));
+
+    $this->actingAs($receptionist)->post(route('vendor.tickets.transition', $ticket), ['status' => 'intake', 'note' => 'Back'])->assertForbidden();
+    $this->actingAs($manager)->post(route('vendor.tickets.transition', $ticket), ['status' => 'intake'])->assertSessionHasErrors('note');
+    $this->post(route('vendor.tickets.transition', $ticket), ['status' => 'intake', 'note' => 'Came back'])->assertSessionHasNoErrors();
+
+    $ticket = inVendor($this->vendor, fn () => $ticket->fresh());
+
+    expect($ticket->isOpen())->toBeTrue()->and($ticket->resolution)->toBeNull();
 });
 
 it('lets a technician see and work only on assigned tickets', function (): void {
@@ -97,12 +202,16 @@ it('lets a technician see and work only on assigned tickets', function (): void 
         Ticket::factory()->create(['assigned_to' => $technician->id]),
         Ticket::factory()->create(),
     ]);
+    advance($this->vendor, $mine, TicketStatus::Inspection, $this->admin);
+    advance($this->vendor, $theirs, TicketStatus::Inspection, $this->admin);
+    inVendor($this->vendor, fn () => $theirs->update(['assigned_to' => null]));
 
-    $this->actingAs($technician)->get(route('vendor.tickets.show', $mine))->assertOk();
+    $this->actingAs($technician)->get(route('vendor.tickets.show', $mine))
+        ->assertInertia(fn (Assert $page): Assert => $page->where('forms', ['inspection']));
     $this->get(route('vendor.tickets.show', $theirs))->assertForbidden();
     $this->get(route('vendor.tickets.create'))->assertForbidden();
-    $this->post(route('vendor.tickets.transition', $mine), ['status' => 'in_repair'])->assertSessionHasNoErrors();
-    $this->post(route('vendor.tickets.transition', $theirs), ['status' => 'in_repair'])->assertForbidden();
+    $this->post(route('vendor.tickets.record', ['ticket' => $mine, 'type' => 'inspection']), ['findings' => 'ok'])->assertSessionHasNoErrors();
+    $this->post(route('vendor.tickets.record', ['ticket' => $theirs, 'type' => 'inspection']), ['findings' => 'ok'])->assertForbidden();
     $this->get(route('vendor.templates.index'))->assertForbidden();
 });
 
@@ -137,8 +246,14 @@ it('saves role permissions under their flat keys', function (): void {
     $this->actingAs($this->admin)->put(route('vendor.roles.update', $role), [
         'name' => 'Technician',
         'permissions' => [
-            'tickets' => ['view' => 'all', 'create' => 'none', 'update' => 'all', 'assign' => 'none'],
+            'tickets' => ['view' => 'all', 'create' => 'none', 'update' => 'all', 'assign' => 'none', 'reopen' => 'none'],
             'customers' => 'all',
+            'inspection' => ['record' => 'all'],
+            'estimate' => ['create' => 'none'],
+            'approval' => ['record' => 'none'],
+            'repair' => ['record' => 'all'],
+            'test' => ['record' => 'all'],
+            'handover' => ['record' => 'none'],
         ],
     ])->assertSessionHasNoErrors();
 

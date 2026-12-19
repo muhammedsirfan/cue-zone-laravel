@@ -72,14 +72,23 @@ return new class extends Migration
             $table->unsignedBigInteger('vendor_customer_id');
             $table->unsignedBigInteger('service_template_id');
             $table->string('status', 24)->index();
-            $table->string('held_from', 24)->nullable();
+            // Counts stage moves. A repair entry, test result or handover only satisfies a
+            // guard if it was written since the ticket last entered its stage.
+            $table->unsignedInteger('stage_seq')->default(1);
+            // Optimistic lock: a form shown before someone else's change is refused.
+            $table->unsignedInteger('version')->default(1);
+            $table->string('priority', 8)->default('normal');
+            $table->boolean('on_hold')->default(false);
+            $table->string('hold_reason', 24)->nullable();
+            $table->string('hold_note', 500)->nullable();
+            $table->timestamp('hold_since')->nullable();
+            $table->string('resolution', 24)->nullable();
             $table->string('problem', 2000);
             $table->json('visit_details')->nullable();
             $table->foreignId('assigned_to')->nullable()->constrained('users')->nullOnDelete();
             $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
-            $table->string('diagnosis', 2000)->nullable();
+            // Copies of the latest estimate total and the amount charged at handover, for lists and reports.
             $table->decimal('estimated_cost', 12, 2)->nullable();
-            $table->string('decision', 16)->nullable();
             $table->decimal('final_amount', 12, 2)->nullable();
             $table->date('expected_delivery_on')->nullable();
             $table->timestamp('closed_at')->nullable();
@@ -106,9 +115,12 @@ return new class extends Migration
             // A note the customer may read on the QR status page (SRS FR-TK-6). Internal by default.
             $table->boolean('is_public')->default(false);
             $table->json('data')->nullable();
+            // Set by a client that may retry a move; the same key never moves a ticket twice.
+            $table->string('idempotency_key', 64)->nullable();
             $table->timestamp('created_at')->nullable();
 
             $table->index(['ticket_id', 'id']);
+            $table->unique(['ticket_id', 'idempotency_key']);
             $table->foreign(['vendor_id', 'ticket_id'])->references(['vendor_id', 'id'])->on('tickets')->cascadeOnDelete();
         });
     }

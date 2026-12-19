@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Models;
 
-use App\Enums\TicketStatus;
 use App\Traits\BelongsToVendor;
 use App\Traits\HasUuid;
 use Database\Factories\ServiceDeviceFactory;
@@ -69,7 +68,7 @@ final class ServiceDevice extends Model implements AuditableContract
 
     public function openTicket(): ?Ticket
     {
-        return $this->tickets()->whereIn('status', TicketStatus::openValues())->latest('id')->first();
+        return $this->tickets()->whereNull('closed_at')->latest('id')->first();
     }
 
     /**

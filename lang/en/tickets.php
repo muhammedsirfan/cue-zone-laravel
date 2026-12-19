@@ -8,12 +8,13 @@ declare(strict_types=1);
  */
 return [
     'status' => [
-        'received' => 'Received',
-        'diagnosed' => 'Diagnosed',
-        'in_repair' => 'In repair',
-        'ready' => 'Ready for pickup',
-        'delivered' => 'Delivered',
-        'on_hold' => 'On hold',
+        'intake' => 'Received',
+        'inspection' => 'Being inspected',
+        'estimate' => 'Preparing estimate',
+        'approval' => 'Waiting for your approval',
+        'repair' => 'In repair',
+        'testing' => 'Being tested',
+        'handover' => 'Ready for pickup',
         'cancelled' => 'Cancelled',
     ],
     'status_page' => [

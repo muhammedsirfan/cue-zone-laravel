@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Enums\TicketResolution;
 use App\Enums\TicketStatus;
 use App\Enums\VendorPermission;
+use App\Models\Approval;
 use App\Models\CallbackRequest;
 use App\Models\ServiceDevice;
 use App\Models\Ticket;
@@ -14,6 +16,8 @@ use App\Models\User;
 use App\Models\VendorSetting;
 use App\Support\Tenancy\VendorAccess;
 use App\Support\Tenancy\VendorContext;
+use App\Support\Tickets\TicketNotifier;
+use App\Support\Tickets\TicketRecords;
 use App\Support\Tickets\TicketWorkflow;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -116,7 +120,16 @@ final class QrController extends Controller
 
         $context->run($device->vendor, function () use ($device, $number, $data, $request): void {
             app()->setLocale($this->locale($request, $device));
-            TicketWorkflow::customerDecision($this->ticket($device, $number), $data['decision'] === 'approved', $data['reason'] ?? null);
+            $ticket = $this->ticket($device, $number);
+            // A second tap, or a stale page, must not answer twice.
+            abort_unless($ticket->awaitsCustomerDecision(), 409);
+
+            $approval = TicketRecords::approve($ticket, $data['decision'], $device->customer->name, 'tracking_link', $data['reason'] ?? null, null);
+            TicketNotifier::customerActed(
+                $ticket,
+                "Customer {$approval->decision} the estimate on {$ticket->number}",
+                $approval->reason ?? 'Answered from the status page.',
+            );
         });
 
         return to_route('qr.show', ['token' => $token, 'lang' => $request->query('lang')]);
@@ -221,10 +234,11 @@ final class QrController extends Controller
                 'problem' => $ticket->problem,
                 'received_on' => $ticket->created_at?->toIso8601String(),
                 'expected_delivery_on' => $ticket->expected_delivery_on?->toDateString(),
-                'estimate' => $ticket->status === TicketStatus::Diagnosed && $ticket->estimated_cost !== null ? "{$currency} {$ticket->estimated_cost}" : null,
-                'amount_due' => in_array($ticket->status, [TicketStatus::Ready, TicketStatus::Delivered], true) && $ticket->final_amount !== null ? "{$currency} {$ticket->final_amount}" : null,
+                'estimate' => $ticket->status === TicketStatus::Approval && $ticket->estimated_cost !== null ? "{$currency} {$ticket->estimated_cost}" : null,
+                'amount_due' => $ticket->status === TicketStatus::Handover && $this->amountDue($ticket) !== null ? "{$currency} {$this->amountDue($ticket)}" : null,
                 'can_decide' => $ticket->awaitsCustomerDecision(),
-                'decision' => $ticket->decision,
+                // "The shop will start the work" is only true until the repair is done.
+                'decision' => in_array($ticket->status, [TicketStatus::Approval, TicketStatus::Repair], true) ? $this->decision($ticket) : null,
                 'can_request_callback' => $ticket->isOpen(),
                 'callback_pending' => (bool) $ticket->getAttribute('callback_pending'),
                 // Only notes staff marked for the customer; internal notes never reach this page.
@@ -238,5 +252,22 @@ final class QrController extends Controller
                     'at' => $event->created_at?->toIso8601String(),
                 ])->values()->all(),
             ])->values()->all();
+    }
+
+    private function amountDue(Ticket $ticket): ?string
+    {
+        if ($ticket->final_amount !== null) {
+            return (string) $ticket->final_amount;
+        }
+
+        // A refused or failed repair is handed back without the estimate being owed.
+        return $ticket->resolution === TicketResolution::Repaired && $ticket->estimated_cost !== null ? (string) $ticket->estimated_cost : null;
+    }
+
+    private function decision(Ticket $ticket): ?string
+    {
+        $approval = $ticket->currentApproval();
+
+        return $approval instanceof Approval ? $approval->decision : null;
     }
 }

@@ -9,7 +9,6 @@ use App\Models\ServiceTemplate;
 use App\Models\Ticket;
 use App\Models\Vendor;
 use App\Notifications\TicketActivity;
-use App\Support\Tickets\TicketWorkflow;
 use Database\Seeders\DemoVendorSetupSeeder;
 use Database\Seeders\PermissionsSeeder;
 use Illuminate\Support\Facades\Notification;
@@ -33,9 +32,10 @@ function verifyCustomer(): void
     test()->post(route('qr.verify', test()->token), ['phone' => '050 123 4567'])->assertRedirect();
 }
 
-function diagnose(): void
+function quote(): void
 {
-    inVendor(test()->vendor, fn (): Ticket => TicketWorkflow::move(test()->ticket, TicketStatus::Diagnosed, test()->admin, ['diagnosis' => 'Bad panel', 'estimated_cost' => '300']));
+    advance(test()->vendor, test()->ticket, TicketStatus::Approval, test()->admin);
+    auth()->logout();
 }
 
 it('shows notes marked for the customer and keeps internal ones off the status page', function (): void {
@@ -53,7 +53,7 @@ it('shows notes marked for the customer and keeps internal ones off the status p
 
 it('lets the verified customer approve the estimate, and tells staff', function (): void {
     Notification::fake();
-    diagnose();
+    quote();
     verifyCustomer();
 
     $this->get(route('qr.show', $this->token))->assertInertia(fn (Assert $page): Assert => $page->where('visits.0.can_decide', true));
@@ -61,25 +61,30 @@ it('lets the verified customer approve the estimate, and tells staff', function 
     $this->post(route('qr.decision', ['token' => $this->token, 'number' => $this->ticket->number]), ['decision' => 'approved'])->assertRedirect();
 
     $ticket = inVendor($this->vendor, fn () => $this->ticket->fresh(['events']));
-    expect($ticket->decision)->toBe('approved')
-        ->and($ticket->status)->toBe(TicketStatus::Diagnosed)
+    expect(inVendor($this->vendor, fn () => $ticket->currentApproval()?->channel))->toBe('tracking_link')
+        ->and($ticket->status)->toBe(TicketStatus::Approval)
         ->and($ticket->events->firstWhere('type', 'customer_decision')?->data['decision'])->toBe('approved');
 
     Notification::assertSentTo($this->admin, TicketActivity::class);
 
     $this->get(route('qr.show', $this->token))->assertInertia(fn (Assert $page): Assert => $page->where('visits.0.can_decide', false)
         ->where('visits.0.decision', 'approved'));
+
+    advance($this->vendor, $this->ticket, TicketStatus::Testing, $this->admin);
+    auth()->logout();
+
+    $this->get(route('qr.show', $this->token))->assertInertia(fn (Assert $page): Assert => $page->where('visits.0.decision', null));
 });
 
 it('records a decline with its reason and refuses a second answer', function (): void {
-    diagnose();
+    quote();
     verifyCustomer();
     $url = route('qr.decision', ['token' => $this->token, 'number' => $this->ticket->number]);
 
     $this->post($url, ['decision' => 'rejected', 'reason' => 'Too expensive'])->assertSessionHasNoErrors();
-    $this->post($url, ['decision' => 'approved'])->assertSessionHasErrors('decision');
+    $this->post($url, ['decision' => 'approved'])->assertConflict();
 
-    expect(inVendor($this->vendor, fn () => $this->ticket->fresh()->decision))->toBe('rejected');
+    expect(inVendor($this->vendor, fn () => $this->ticket->currentApproval()?->decision))->toBe('rejected');
 });
 
 it('refuses a decision before the estimate exists or without the phone check', function (): void {
@@ -88,7 +93,7 @@ it('refuses a decision before the estimate exists or without the phone check', f
     $this->post($url, ['decision' => 'approved'])->assertForbidden();
 
     verifyCustomer();
-    $this->post($url, ['decision' => 'approved'])->assertSessionHasErrors('decision');
+    $this->post($url, ['decision' => 'approved'])->assertConflict();
 });
 
 it('takes one call-back request per ticket and lets staff mark it done', function (): void {

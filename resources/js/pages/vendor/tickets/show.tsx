@@ -1,4 +1,5 @@
 import { Link, router } from "@inertiajs/react";
+import type { ReactNode } from "react";
 import { QrImage } from "@/components/project/qr-image";
 import { Badge } from "@/components/shadcn/ui/badge";
 import { Button } from "@/components/shadcn/ui/button";
@@ -9,8 +10,6 @@ import {
   CardTitle,
 } from "@/components/shadcn/ui/card";
 import { XFormCheckBox } from "@/components/x/form/components/x-form-checkbox";
-import { XFormConditional } from "@/components/x/form/components/x-form-conditional";
-import { XFormDatePicker } from "@/components/x/form/components/x-form-date-picker";
 import { XFormDropdown } from "@/components/x/form/components/x-form-dropdown";
 import { XFormInput } from "@/components/x/form/components/x-form-input";
 import { XFormTextArea } from "@/components/x/form/components/x-form-text-area";
@@ -22,12 +21,15 @@ import { show as showCustomer } from "@/generated/routes/vendor/customers";
 import { show as showDevice, sticker } from "@/generated/routes/vendor/devices";
 import {
   assign,
+  hold,
   index,
   jobCard,
   note,
+  release,
   transition,
 } from "@/generated/routes/vendor/tickets";
 import { formatDate, formatDateTime } from "@/lib/datetime";
+import { RecordForm, type RecordType } from "./_components/record-forms";
 import { TicketStatusBadge } from "./_components/ticket-status-badge";
 
 type Option = { label: string; value: string };
@@ -38,12 +40,16 @@ type Ticket = {
   number: string;
   status: string;
   status_label: string;
-  held_from: string | null;
+  version: number;
+  is_open: boolean;
+  on_hold: boolean;
+  hold_reason: string | null;
+  hold_note: string | null;
+  hold_since: string | null;
+  resolution: string | null;
   problem: string;
   template: string;
-  diagnosis: string | null;
   estimated_cost: string | null;
-  decision: string | null;
   final_amount: string | null;
   expected_delivery_on: string | null;
   created_at: string;
@@ -83,23 +89,61 @@ type Callback = {
   at: string;
 };
 
+type Stamp = { id: number; by: string | null; at: string };
+
+type Records = {
+  inspections: (Stamp & { findings: string })[];
+  estimate:
+    | (Stamp & {
+        subtotal: string;
+        tax_percent: string;
+        tax_amount: string;
+        total: string;
+        notes: string | null;
+        lines: {
+          id: number;
+          kind: string;
+          description: string;
+          quantity: string;
+          unit_price: string;
+          line_total: string;
+        }[];
+      })
+    | null;
+  approval:
+    | (Stamp & {
+        decision: string;
+        decided_by_name: string;
+        reason: string | null;
+      })
+    | null;
+  repairs: (Stamp & { notes: string })[];
+  tests: (Stamp & { outcome: string; notes: string | null })[];
+  handover:
+    | (Stamp & { collected_by_name: string; amount_collected: string | null })
+    | null;
+};
+
+type Move = {
+  to: string;
+  label: string;
+  needs_reason: boolean;
+  blocked_by: string[];
+};
+
 type Props = {
   ticket: Ticket;
   timeline: Event[];
   callbacks: Callback[];
-  nextStatuses: (Option & { needs_reason: boolean })[];
-  can: { assign: boolean; note: boolean };
+  records: Records;
+  moves: Move[];
+  forms: RecordType[];
+  holdReasons: Option[];
+  can: { assign: boolean; note: boolean; hold: boolean; release: boolean };
   staff: Option[];
 };
 
-type MoveValues = {
-  status: string;
-  note: string;
-  diagnosis: string;
-  estimated_cost: string;
-  final_amount: string;
-  expected_delivery_on: string;
-};
+type ReasonValues = { status: string; note: string; version: number };
 
 function Facts({ rows }: { rows: Answer[] }) {
   return (
@@ -127,61 +171,167 @@ function describe(event: Event): string {
     return `${event.from} → ${event.to}`;
   }
 
+  if (event.type === "customer_decision") {
+    return event.data?.decision === "approved"
+      ? "Customer approved the estimate"
+      : "Customer declined the estimate";
+  }
+
   const labels: Record<string, string> = {
+    approval: "Customer decision recorded",
     assigned: "Assignment changed",
     callback_done: "Call back done",
     callback_requested: "Customer asked for a call back",
-    customer_decision:
-      event.data?.decision === "approved"
-        ? "Customer approved the estimate"
-        : "Customer declined the estimate",
+    estimate: "Estimate made",
+    handover: "Item handed back",
+    hold: "Put on hold",
+    inspection: "Inspection recorded",
+    release: "Hold released",
+    repair: "Repair recorded",
+    test: "Test recorded",
   };
 
   return labels[event.type] ?? "Note";
 }
 
-const decisionLabels: Record<string, string> = {
-  approved: "Approved",
-  rejected: "Declined",
-};
+function Entry({
+  title,
+  stamp,
+  children,
+}: {
+  title: string;
+  stamp: Stamp;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="font-medium">{title}</p>
+      {children}
+      <p className="text-muted-foreground text-xs">
+        {formatDateTime(stamp.at)}
+        {stamp.by ? ` · ${stamp.by}` : ""}
+      </p>
+    </div>
+  );
+}
+
+function WorkDone({
+  records,
+  currency,
+}: {
+  records: Records;
+  currency: string | null;
+}) {
+  const { estimate, approval, handover } = records;
+
+  return (
+    <CardContent className="flex flex-col gap-4 text-sm">
+      {records.inspections.map((entry) => (
+        <Entry key={`i${entry.id}`} stamp={entry} title="Inspection">
+          <p className="whitespace-pre-line">{entry.findings}</p>
+        </Entry>
+      ))}
+      {estimate && (
+        <Entry stamp={estimate} title="Estimate">
+          <ul className="flex flex-col gap-1">
+            {estimate.lines.map((line) => (
+              <li className="flex justify-between gap-4" key={line.id}>
+                <span>
+                  {line.description} × {line.quantity}
+                </span>
+                <span>{money(line.line_total, currency)}</span>
+              </li>
+            ))}
+            <li className="flex justify-between gap-4">
+              <span>Tax ({estimate.tax_percent}%)</span>
+              <span>{money(estimate.tax_amount, currency)}</span>
+            </li>
+            <li className="flex justify-between gap-4 font-medium">
+              <span>Total</span>
+              <span>{money(estimate.total, currency)}</span>
+            </li>
+          </ul>
+          {estimate.notes && (
+            <p className="whitespace-pre-line">{estimate.notes}</p>
+          )}
+        </Entry>
+      )}
+      {approval && (
+        <Entry stamp={approval} title="Decision">
+          <p>
+            {approval.decision === "approved" ? "Approved" : "Declined"} by{" "}
+            {approval.decided_by_name}
+            {approval.reason ? `: ${approval.reason}` : ""}
+          </p>
+        </Entry>
+      )}
+      {records.repairs.map((entry) => (
+        <Entry key={`r${entry.id}`} stamp={entry} title="Repair">
+          <p className="whitespace-pre-line">{entry.notes}</p>
+        </Entry>
+      ))}
+      {records.tests.map((entry) => (
+        <Entry
+          key={`t${entry.id}`}
+          stamp={entry}
+          title={entry.outcome === "passed" ? "Test passed" : "Test failed"}
+        >
+          {entry.notes && <p className="whitespace-pre-line">{entry.notes}</p>}
+        </Entry>
+      ))}
+      {handover && (
+        <Entry stamp={handover} title="Handover">
+          <p>
+            Collected by {handover.collected_by_name}
+            {handover.amount_collected
+              ? `, paid ${money(handover.amount_collected, currency)}`
+              : ""}
+          </p>
+        </Entry>
+      )}
+    </CardContent>
+  );
+}
 
 export default function ShowTicket({
   ticket,
   timeline,
   callbacks,
-  nextStatuses,
+  records,
+  moves,
+  forms,
+  holdReasons,
   can,
   staff,
 }: Props) {
-  const { openSheet, sheet } = useXFormSheet<MoveValues>();
-  const needsReason = new Set(
-    nextStatuses
-      .filter((status) => status.needs_reason)
-      .map((status) => status.value)
-  );
+  const { openSheet, sheet } = useXFormSheet<ReasonValues>();
+  const hasRecords =
+    records.inspections.length > 0 || records.estimate !== null;
+
+  const make = (move: Move) => {
+    const values = { note: "", status: move.to, version: ticket.version };
+
+    if (move.needs_reason) {
+      openSheet(values);
+
+      return;
+    }
+
+    router.post(transition.url(ticket.uuid), values, { preserveScroll: true });
+  };
 
   return (
     <XPage
-      actions={
-        nextStatuses.length > 0 && (
-          <Button
-            onClick={() =>
-              openSheet({
-                diagnosis: ticket.diagnosis ?? "",
-                estimated_cost: ticket.estimated_cost ?? "",
-                expected_delivery_on: ticket.expected_delivery_on ?? "",
-                final_amount: ticket.final_amount ?? "",
-                note: "",
-                status: ticket.status,
-              })
-            }
-          >
-            Update status
-          </Button>
-        )
-      }
       badges={
-        <TicketStatusBadge label={ticket.status_label} status={ticket.status} />
+        <>
+          <TicketStatusBadge
+            label={ticket.status_label}
+            status={ticket.status}
+          />
+          {ticket.on_hold && (
+            <Badge variant="destructive">On hold: {ticket.hold_reason}</Badge>
+          )}
+        </>
       }
       breadcrumbs={[
         { href: index.url(), label: "Tickets" },
@@ -193,60 +343,110 @@ export default function ShowTicket({
         action={transition.url(ticket.uuid)}
         method="post"
         sheet={sheet}
-        title="Update status"
+        title="Give a reason"
       >
-        <XFormDropdown
-          label="Move to"
-          name="status"
-          options={nextStatuses}
+        <XFormTextArea
+          label="Reason"
+          name="note"
           required
+          wrapperClassName="col-span-full"
         />
-        <XFormConditional
-          when={(data) => (data as MoveValues).status === "diagnosed"}
-        >
-          <XFormTextArea
-            label="Diagnosis"
-            name="diagnosis"
-            required
-            wrapperClassName="col-span-full"
-          />
-          <XFormInput
-            label="Estimated cost"
-            min={0}
-            name="estimated_cost"
-            required
-            type="number"
-          />
-        </XFormConditional>
-        <XFormConditional
-          when={(data) => (data as MoveValues).status === "ready"}
-        >
-          <XFormInput
-            label="Final amount"
-            min={0}
-            name="final_amount"
-            required
-            type="number"
-          />
-        </XFormConditional>
-        <XFormDatePicker
-          label="Promised delivery"
-          name="expected_delivery_on"
-        />
-        <XFormConditional
-          when={(data) => needsReason.has((data as MoveValues).status)}
-        >
-          <XFormTextArea
-            label="Reason"
-            name="note"
-            required
-            wrapperClassName="col-span-full"
-          />
-        </XFormConditional>
       </XFormSheet>
 
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="flex flex-col gap-4 lg:col-span-2">
+          {moves.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Next step</CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-2">
+                {moves.map((move) => (
+                  <div
+                    className="flex flex-wrap items-center gap-2"
+                    key={move.to}
+                  >
+                    <Button
+                      disabled={move.blocked_by.length > 0}
+                      onClick={() => make(move)}
+                      size="sm"
+                      variant={move.needs_reason ? "outline" : "default"}
+                    >
+                      {move.label}
+                    </Button>
+                    <span className="text-muted-foreground text-sm">
+                      {move.blocked_by.join(" ")}
+                    </span>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+
+          {forms.map((type) => (
+            <RecordForm key={type} ticket={ticket.uuid} type={type} />
+          ))}
+
+          {ticket.on_hold && (
+            <Card>
+              <CardHeader>
+                <CardTitle>On hold</CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-2 text-sm">
+                <p>
+                  {ticket.hold_reason}
+                  {ticket.hold_note ? `: ${ticket.hold_note}` : ""}
+                </p>
+                {can.release && (
+                  <Button
+                    className="self-start"
+                    onClick={() =>
+                      router.delete(release.url(ticket.uuid), {
+                        preserveScroll: true,
+                      })
+                    }
+                    size="sm"
+                  >
+                    Release hold
+                  </Button>
+                )}
+              </CardContent>
+            </Card>
+          )}
+
+          {can.hold && (
+            <XForm<{ reason: string; note: string; version: number }>
+              action={hold.url(ticket.uuid)}
+              defaultValues={{
+                note: "",
+                reason: "waiting_parts",
+                version: ticket.version,
+              }}
+              inPageHeader={false}
+              method="post"
+              submitLabel="Put on hold"
+              syncDefaults
+              title="Put on hold"
+            >
+              <XFormDropdown
+                label="Waiting for"
+                name="reason"
+                options={holdReasons}
+                required
+              />
+              <XFormInput label="Note" name="note" />
+            </XForm>
+          )}
+
+          {hasRecords && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Work done</CardTitle>
+              </CardHeader>
+              <WorkDone currency={ticket.currency} records={records} />
+            </Card>
+          )}
+
           <Card>
             <CardHeader>
               <CardTitle>Job</CardTitle>
@@ -256,17 +456,11 @@ export default function ShowTicket({
               <Facts
                 rows={[
                   ...ticket.visit_details,
-                  { label: "Diagnosis", value: ticket.diagnosis ?? "" },
                   {
                     label: "Estimated cost",
                     value: money(ticket.estimated_cost, ticket.currency),
                   },
-                  {
-                    label: "Customer decision",
-                    value: ticket.decision
-                      ? (decisionLabels[ticket.decision] ?? ticket.decision)
-                      : "",
-                  },
+                  { label: "Outcome", value: ticket.resolution ?? "" },
                   {
                     label: "Final amount",
                     value: money(ticket.final_amount, ticket.currency),
@@ -277,9 +471,6 @@ export default function ShowTicket({
                       ? formatDate(ticket.expected_delivery_on)
                       : "",
                   },
-                  ...(ticket.held_from
-                    ? [{ label: "Held from", value: ticket.held_from }]
-                    : []),
                 ]}
               />
             </CardContent>

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\HoldReason;
+use App\Enums\TicketResolution;
 use App\Enums\TicketStatus;
 use App\Traits\BelongsToVendor;
 use App\Traits\HasUuid;
@@ -29,14 +31,19 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property int $vendor_customer_id
  * @property int $service_template_id
  * @property TicketStatus $status
- * @property ?TicketStatus $held_from
+ * @property int $stage_seq
+ * @property int $version
+ * @property string $priority
+ * @property bool $on_hold
+ * @property ?HoldReason $hold_reason
+ * @property ?string $hold_note
+ * @property ?CarbonInterface $hold_since
+ * @property ?TicketResolution $resolution
  * @property string $problem
  * @property array<string, mixed>|null $visit_details
  * @property ?int $assigned_to
  * @property ?int $created_by
- * @property ?string $diagnosis
  * @property ?string $estimated_cost
- * @property ?string $decision
  * @property ?string $final_amount
  * @property ?CarbonInterface $expected_delivery_on
  * @property ?CarbonInterface $closed_at
@@ -47,7 +54,7 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property-read ?User $assignee
  * @property-read ?User $creator
  */
-#[Fillable(['number', 'service_device_id', 'vendor_customer_id', 'service_template_id', 'status', 'held_from', 'problem', 'visit_details', 'assigned_to', 'created_by', 'diagnosis', 'estimated_cost', 'decision', 'final_amount', 'expected_delivery_on', 'closed_at'])]
+#[Fillable(['number', 'service_device_id', 'vendor_customer_id', 'service_template_id', 'status', 'stage_seq', 'version', 'priority', 'on_hold', 'hold_reason', 'hold_note', 'hold_since', 'resolution', 'problem', 'visit_details', 'assigned_to', 'created_by', 'estimated_cost', 'final_amount', 'expected_delivery_on', 'closed_at'])]
 final class Ticket extends Model implements AuditableContract
 {
     /** @use HasFactory<TicketFactory> */
@@ -119,15 +126,78 @@ final class Ticket extends Model implements AuditableContract
         return $this->hasMany(CallbackRequest::class)->latest('id');
     }
 
-    /** The customer may approve or decline while the estimate is waiting on them. */
+    /**
+     * @return HasMany<Inspection, $this>
+     */
+    public function inspections(): HasMany
+    {
+        return $this->hasMany(Inspection::class)->orderByDesc('id');
+    }
+
+    /**
+     * @return HasMany<Estimate, $this>
+     */
+    public function estimates(): HasMany
+    {
+        return $this->hasMany(Estimate::class)->orderByDesc('id');
+    }
+
+    /**
+     * @return HasMany<Approval, $this>
+     */
+    public function approvals(): HasMany
+    {
+        return $this->hasMany(Approval::class)->orderByDesc('id');
+    }
+
+    /**
+     * @return HasMany<RepairEntry, $this>
+     */
+    public function repairEntries(): HasMany
+    {
+        return $this->hasMany(RepairEntry::class)->orderByDesc('id');
+    }
+
+    /**
+     * @return HasMany<TestResult, $this>
+     */
+    public function testResults(): HasMany
+    {
+        return $this->hasMany(TestResult::class)->orderByDesc('id');
+    }
+
+    /**
+     * @return HasMany<Handover, $this>
+     */
+    public function handovers(): HasMany
+    {
+        return $this->hasMany(Handover::class)->orderByDesc('id');
+    }
+
+    /** The newest estimate is the one that counts. */
+    public function currentEstimate(): ?Estimate
+    {
+        return $this->estimates()->first();
+    }
+
+    /** The answer to the newest estimate; a revised estimate needs a new one. */
+    public function currentApproval(): ?Approval
+    {
+        $estimate = $this->currentEstimate();
+
+        return $estimate instanceof Estimate ? $this->approvals()->where('estimate_id', $estimate->id)->first() : null;
+    }
+
+    /** The customer may answer while the latest estimate is waiting on them. */
     public function awaitsCustomerDecision(): bool
     {
-        return $this->status === TicketStatus::Diagnosed && $this->estimated_cost !== null && $this->decision === null;
+        return $this->isOpen() && ! $this->on_hold && $this->status === TicketStatus::Approval
+            && $this->currentEstimate() instanceof Estimate && ! $this->currentApproval() instanceof Approval;
     }
 
     public function isOpen(): bool
     {
-        return ! $this->status->isClosed();
+        return $this->closed_at === null;
     }
 
     /**
@@ -137,7 +207,10 @@ final class Ticket extends Model implements AuditableContract
     {
         return [
             'status' => TicketStatus::class,
-            'held_from' => TicketStatus::class,
+            'on_hold' => 'boolean',
+            'hold_reason' => HoldReason::class,
+            'hold_since' => 'datetime',
+            'resolution' => TicketResolution::class,
             'visit_details' => 'array',
             'estimated_cost' => 'decimal:2',
             'final_amount' => 'decimal:2',

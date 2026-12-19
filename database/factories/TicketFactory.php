@@ -22,7 +22,7 @@ final class TicketFactory extends Factory
             'service_device_id' => ServiceDevice::factory(),
             'vendor_customer_id' => fn (array $attributes): mixed => ServiceDevice::query()->whereKey($attributes['service_device_id'])->value('vendor_customer_id'),
             'service_template_id' => fn (array $attributes): mixed => ServiceDevice::query()->whereKey($attributes['service_device_id'])->value('service_template_id'),
-            'status' => TicketStatus::Received,
+            'status' => TicketStatus::Intake,
             'problem' => fake()->sentence(),
         ];
     }

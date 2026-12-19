@@ -30,7 +30,7 @@ final readonly class TicketStats
     public function dashboard(): array
     {
         $today = CarbonImmutable::now($this->vendor->timezone)->startOfDay();
-        $open = fn (): Builder => $this->tickets()->whereIn('status', TicketStatus::openValues());
+        $open = fn (): Builder => $this->tickets()->whereNull('closed_at');
 
         $byStatus = $open()->toBase()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
         $overdue = fn (): Builder => $open()->whereNotNull('expected_delivery_on')->where('expected_delivery_on', '<', $today->toDateString());
@@ -38,10 +38,10 @@ final readonly class TicketStats
         return [
             'open' => (int) $byStatus->sum(),
             'overdue' => $overdue()->count(),
-            'ready' => (int) ($byStatus[TicketStatus::Ready->value] ?? 0),
+            'ready' => (int) ($byStatus[TicketStatus::Handover->value] ?? 0),
             'receivedToday' => $this->tickets()->where('created_at', '>=', $today->utc())->count(),
             'byStatus' => collect(TicketStatus::cases())
-                ->reject(fn (TicketStatus $status): bool => $status->isClosed())
+                ->reject(fn (TicketStatus $status): bool => $status === TicketStatus::Cancelled)
                 ->map(fn (TicketStatus $status): array => ['status' => $status->value, 'label' => $status->label(), 'value' => (int) ($byStatus[$status->value] ?? 0)])
                 ->values()->all(),
             'overdueTickets' => $overdue()->with(['customer', 'device', 'assignee'])->oldest('expected_delivery_on')->limit(10)->get()
@@ -67,7 +67,7 @@ final readonly class TicketStats
     {
         [$start, $end] = [$from->shiftTimezone($this->vendor->timezone)->startOfDay()->utc(), $to->shiftTimezone($this->vendor->timezone)->endOfDay()->utc()];
         $received = fn (): Builder => $this->tickets()->whereBetween('created_at', [$start, $end]);
-        $delivered = fn (): Builder => $this->tickets()->where('status', TicketStatus::Delivered->value)->whereBetween('closed_at', [$start, $end]);
+        $delivered = fn (): Builder => $this->tickets()->where('status', TicketStatus::Handover->value)->whereBetween('closed_at', [$start, $end]);
         $format = $group === 'month' ? '%Y-%m' : '%Y-%m-%d';
         $offset = CarbonImmutable::now($this->vendor->timezone)->format('P');
         $bucket = fn (string $column): string => "DATE_FORMAT(CONVERT_TZ({$column}, '+00:00', '{$offset}'), '{$format}')";
