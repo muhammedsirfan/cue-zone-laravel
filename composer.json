@@ -1,0 +1,175 @@
+{
+  "$schema": "https://getcomposer.org/schema.json",
+  "name": "urbanhub/cue-zone",
+  "type": "project",
+  "description": "The Cue Zone application.",
+  "keywords": ["laravel", "inertia", "react"],
+  "license": "MIT",
+  "require": {
+    "php": "^8.4",
+    "bacon/bacon-qr-code": "^3.0",
+    "dedoc/scramble": "^0.13.45",
+    "ezyang/htmlpurifier": "^4.19",
+    "inertiajs/inertia-laravel": "^3.3.3",
+    "lab404/laravel-impersonate": "^1.7",
+    "laravel-notification-channels/fcm": "^6.1",
+    "laravel/framework": "^13.30",
+    "laravel/reverb": "^1.11",
+    "laravel/sanctum": "^4.3",
+    "laravel/telescope": "^5.23",
+    "laravel/tinker": "^3.0",
+    "laravel/wayfinder": "^0.1",
+    "maatwebsite/excel": "^4.0",
+    "nunomaduro/essentials": "^1.2",
+    "owen-it/laravel-auditing": "^14.0",
+    "spatie/image": "^3.9",
+    "spatie/image-optimizer": "^1.10",
+    "spatie/laravel-backup": "^10.3",
+    "spatie/laravel-permission": "^8.3",
+    "spatie/laravel-query-builder": "^7.3"
+  },
+  "require-dev": {
+    "barryvdh/laravel-ide-helper": "^3.7",
+    "driftingly/rector-laravel": "^2.6",
+    "fakerphp/faker": "^1.24",
+    "fruitcake/laravel-debugbar": "^4.4",
+    "larastan/larastan": "^3.12",
+    "laravel/boost": "^2.7",
+    "laravel/pail": "^1.2",
+    "laravel/pao": "^1.1",
+    "laravel/pint": "^1.30",
+    "mockery/mockery": "^1.6",
+    "nunomaduro/collision": "^8.9",
+    "pestphp/pest": "^5.1",
+    "pestphp/pest-plugin-agent": "^5.0",
+    "pestphp/pest-plugin-browser": "^5.0",
+    "pestphp/pest-plugin-laravel": "^5.0",
+    "pestphp/pest-plugin-type-coverage": "^5.0",
+    "phpstan/phpstan": "^2.2.14",
+    "rector/rector": "^2.6",
+    "spatie/guidelines-skills": "^1.1"
+  },
+  "autoload": {
+    "psr-4": {
+      "App\\": "app/",
+      "Database\\Factories\\": "database/factories/",
+      "Database\\Seeders\\": "database/seeders/"
+    }
+  },
+  "autoload-dev": {
+    "psr-4": {
+      "Tests\\": "tests/"
+    }
+  },
+  "scripts": {
+    "post-autoload-dump": [
+      "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
+      "@php artisan package:discover --ansi"
+    ],
+    "post-install-cmd": ["@php artisan agents:verify --fix --composer --ansi"],
+    "post-update-cmd": [
+      "@php artisan vendor:publish --tag=laravel-assets --ansi --force",
+      "@php artisan agents:verify --fix --composer --ansi"
+    ],
+    "post-root-package-install": [
+      "@php -r \"file_exists('.env') || copy('.env.example', '.env');\""
+    ],
+    "post-create-project-cmd": [
+      "@php artisan key:generate --ansi",
+      "@php artisan migrate --graceful --ansi"
+    ],
+    "pre-package-uninstall": [
+      "Illuminate\\Foundation\\ComposerScripts::prePackageUninstall"
+    ],
+    "dev": ["Composer\\Config::disableProcessTimeout", "@php artisan dev"],
+    "test": [
+      "@php artisan config:clear --ansi",
+      "@test:db",
+      "@php artisan test --testsuite=Arch,Unit,Feature"
+    ],
+    "test:db": ["@php database/scripts/create-test-database.php"],
+    "test:db:local": ["@php database/scripts/create-test-database.php --local"],
+    "test:unit": ["@php artisan test --compact --testsuite=Unit"],
+    "test:feature": ["@php artisan test --compact --testsuite=Feature"],
+    "test:arch": ["@php artisan test --compact tests/Arch"],
+    "test:coverage": ["@php artisan test --coverage"],
+    "test:types": ["@php artisan test --type-coverage"],
+    "test:parallel": [
+      "@php artisan test --compact --parallel --testsuite=Arch,Unit,Feature"
+    ],
+    "test:browser": [
+      "pnpm exec playwright install chromium",
+      "@php artisan test --compact --group=browser"
+    ],
+    "analyse": ["vendor/bin/phpstan analyse --memory-limit=2G"],
+    "lint": [
+      "vendor/bin/pint --test",
+      "vendor/bin/rector process --dry-run",
+      "@analyse"
+    ],
+    "lint:fix": ["vendor/bin/pint", "vendor/bin/rector process"],
+    "setup": [
+      "composer install",
+      "@php -r \"file_exists('.env') || copy('.env.example', '.env');\"",
+      "php -r \"exit(preg_match('/^APP_KEY=.+$/m', file_get_contents('.env')) ? 0 : 1);\" || php artisan key:generate --ansi",
+      "pnpm install",
+      "@php artisan migrate --force --seed",
+      "composer run generate"
+    ],
+    "generate": [
+      "@php artisan export:permissions",
+      "@php artisan ide-helper:generate",
+      "@php artisan ide-helper:models -M",
+      "vendor/bin/pint",
+      "vendor/bin/rector process",
+      "pnpm run fix",
+      "@php artisan boost:update --discover",
+      "@php artisan agents:verify --fix --ansi"
+    ],
+    "update-all": ["composer update", "pnpm update", "composer run generate"],
+    "setup:staging": [
+      "@php -r \"if (! file_exists('.env')) { fwrite(STDERR, PHP_EOL.'No .env found. Prepare one for staging with APP_ENV=staging and APP_DEBUG=false - see docs/foundation/deployment.md.'.PHP_EOL.PHP_EOL); exit(1); }\"",
+      "@php -r \"if (preg_match('/^APP_ENV=[\\\"\\x27]?local[\\\"\\x27]?\\s*$/m', file_get_contents('.env')) || preg_match('/^APP_DEBUG=[\\\"\\x27]?(true|1)[\\\"\\x27]?\\s*$/mi', file_get_contents('.env'))) { fwrite(STDERR, PHP_EOL.'Refusing setup:staging with APP_ENV=local or APP_DEBUG=true. Set APP_ENV=staging and APP_DEBUG=false.'.PHP_EOL.PHP_EOL); exit(1); }\"",
+      "@composer install --no-interaction --prefer-dist",
+      "pnpm install --frozen-lockfile",
+      "pnpm run build",
+      "php -r \"exit(preg_match('/^APP_KEY=.+$/m', file_get_contents('.env')) ? 0 : 1);\" || php artisan key:generate --ansi",
+      "@php artisan migrate --force --seed --no-interaction",
+      "@composer run cache"
+    ],
+    "setup:production": [
+      "@php -r \"if (! file_exists('.env')) { fwrite(STDERR, \\\"\\nNo .env found. Copy .env.example, then set APP_ENV, APP_KEY, APP_DEBUG, MAIL_MAILER, SESSION_SECURE_COOKIE and BACKUP_ARCHIVE_PASSWORD for production - see docs/foundation/deployment.md.\\n\\n\\\"); exit(1); }\"",
+      "@composer install --no-interaction --prefer-dist --optimize-autoloader --no-dev",
+      "pnpm install --frozen-lockfile --prod",
+      "pnpm run build",
+      "@php artisan migrate --force --no-interaction",
+      "@composer run cache",
+      "@php artisan privacy:check --no-interaction"
+    ],
+    "cache": [
+      "@php artisan optimize:clear --no-interaction",
+      "@php artisan config:cache --no-interaction",
+      "@php artisan event:cache --no-interaction",
+      "@php artisan route:cache --no-interaction",
+      "@php artisan view:cache --no-interaction",
+      "@php artisan storage:link --no-interaction",
+      "@php artisan queue:restart --no-interaction"
+    ]
+  },
+  "extra": {
+    "laravel": {
+      "dont-discover": []
+    }
+  },
+  "config": {
+    "optimize-autoloader": true,
+    "preferred-install": "dist",
+    "sort-packages": true,
+    "allow-plugins": {
+      "pestphp/pest-plugin": true,
+      "php-http/discovery": true
+    }
+  },
+  "minimum-stability": "stable",
+  "prefer-stable": true
+}

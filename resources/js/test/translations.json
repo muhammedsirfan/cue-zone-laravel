@@ -1,0 +1,203 @@
+{
+  "appearance": {
+    "dark": "Dark",
+    "light": "Light",
+    "system": "System"
+  },
+  "auth": {
+    "use_code": "Email me a sign-in code instead",
+    "use_password": "Use a password instead",
+    "code": {
+      "title": "Sign in with a code",
+      "email_label": "Email address",
+      "email_description": "Enter your email address and we will email you a sign-in code.",
+      "send": "Email me a code",
+      "sent_description": "If :email can sign in with a code, we sent one. Enter it below.",
+      "code_label": "Sign-in code",
+      "code_description": "The 6-digit code expires in a few minutes.",
+      "remember": "Remember me",
+      "verify": "Sign in",
+      "resend": "Send a new code",
+      "change_email": "Use a different email"
+    },
+    "sign_in_code": {
+      "title": "Enter your sign-in code",
+      "description": "We emailed a code to :email to finish signing in.",
+      "verify": "Verify and continue",
+      "resent": "A new code is on its way.",
+      "back": "Back to sign in"
+    },
+    "confirm": {
+      "title": "Confirm it is you",
+      "code_description": "This is a secure area of the application. We will email a code to :email to confirm it is you.",
+      "submit": "Confirm and continue",
+      "cancel": "Cancel",
+      "dialog_title": "Confirm it is you",
+      "dialog_description": "This action needs a recent confirmation. We will email you a code, and the action will continue.",
+      "failed": "The code could not be confirmed. Try again.",
+      "repeat": "Confirmed. Repeat the action to continue."
+    }
+  },
+  "captcha": {
+    "label": "Verification",
+    "loading": "Loading verification…",
+    "placeholder": "Verification answer",
+    "unavailable": "Verification could not load. Reload the page and try again."
+  },
+  "exports": {
+    "background_csv": "Export CSV in background",
+    "background_xlsx": "Export Excel in background",
+    "columns": {
+      "expires": "Expires",
+      "export": "Export",
+      "requested": "Requested",
+      "rows": "Rows",
+      "status": "Status"
+    },
+    "description": "Large table exports are built in the background. Each file can be downloaded by you only, until it expires.",
+    "download": "Download",
+    "empty": "No exports yet.",
+    "status": {
+      "expired": "Expired",
+      "failed": "Failed",
+      "queued": "Queued",
+      "ready": "Ready",
+      "running": "Running"
+    },
+    "title": "Exports"
+  },
+  "forms": {
+    "not_saved": "Not saved: :message"
+  },
+  "impersonation": {
+    "active": "Impersonating :user",
+    "exit": "Exit",
+    "settings_locked": "You are impersonating :user, so these settings are read-only.",
+    "signed_in_as": "signed in as :name",
+    "viewing_as": "Viewing as :user"
+  },
+  "notifications": {
+    "all": "All",
+    "bell_label": "Notifications",
+    "bell_label_unread": "Notifications, :count unread",
+    "category": {
+      "account": "Account",
+      "marketing": "Marketing",
+      "security": "Security"
+    },
+    "dismiss": "Dismiss :title",
+    "empty": "Nothing here yet.",
+    "filter": "Filter by category",
+    "history_description": "Everything sent to you, newest first.",
+    "history_title": "Notification history",
+    "loading": "Loading…",
+    "mark_all_read": "Mark all read",
+    "mark_category_read": "Mark :category read",
+    "mark_read": "Mark read",
+    "mute": "Mute notification sound",
+    "next": "Next",
+    "pagination": "Notification pages",
+    "previous": "Previous",
+    "title": "Notifications",
+    "unread": "Unread",
+    "view_all": "View all"
+  },
+  "roles": {
+    "built_in": "Built-in",
+    "built_in_note": "This is a built-in role. Its name is fixed and its locked permissions cannot be changed; you can toggle the rest. Removing a permission here does not remove it from sub-roles already created from it."
+  },
+  "search": {
+    "create": "Create",
+    "empty": "No results found.",
+    "new": "New :title",
+    "open": "Search",
+    "placeholder": "Search pages and records...",
+    "recent": "Recent",
+    "searching": "Searching records",
+    "trigger": "Search..."
+  },
+  "settings": {
+    "appearance": "Appearance",
+    "backups": "Backups",
+    "description": "Manage your profile and account settings",
+    "exports": "Exports",
+    "language": "Language",
+    "language_default": "Default",
+    "notifications": "Notifications",
+    "password": "Password",
+    "privacy": "Privacy",
+    "profile": "Profile",
+    "title": "Settings"
+  },
+  "shell": {
+    "back": "Back",
+    "close": "Close",
+    "log_out": "Log out",
+    "settings": "Settings",
+    "switch_to_dark": "Switch to dark theme",
+    "switch_to_light": "Switch to light theme",
+    "toggle_sidebar": "Toggle sidebar",
+    "toggle_theme": "Toggle theme"
+  },
+  "records": {
+    "verified": "Verified",
+    "not_verified": "Not verified"
+  },
+  "activity": {
+    "load_more": "Load more",
+    "showing": "Showing :shown of :total",
+    "label": "Activity"
+  },
+  "nav": {
+    "access_control": "Access Control",
+    "audit_log": "Audit Log",
+    "badge_attention": ":item needs attention",
+    "badge_count": ":item, :count need action",
+    "customers": "Customers",
+    "dashboard": "Dashboard",
+    "devices": "Devices",
+    "engagement": "Engagement",
+    "push_notifications": "Push Notifications",
+    "role": "role",
+    "roles_permissions": "Roles and Permissions",
+    "settings": "Settings",
+    "tickets": "Tickets",
+    "users": "Users"
+  },
+  "time": {
+    "just_now": "Just now",
+    "minutes_ago": ":count min ago",
+    "hours_ago": ":count h ago",
+    "days_ago": ":count d ago"
+  },
+  "list_summary": {
+    "of": "of :total",
+    "money": ":amount"
+  },
+  "table": {
+    "regular_price": "Regular price"
+  },
+  "nudges": {
+    "region": "Suggestions",
+    "dismiss": "Dismiss",
+    "show": ":current of :total",
+    "open": "Suggestions (:count)",
+    "install": {
+      "title": "Install the app",
+      "description": "Get a full-screen experience and faster launches from your home screen.",
+      "ios_description": "Tap the Share button, then Add to Home Screen. On iPhone and iPad this is also the only way to receive notifications.",
+      "action": "Install"
+    },
+    "push": {
+      "title": "Turn on notifications",
+      "description": "Get important updates on this device, even when the app is closed.",
+      "manage": "Manage",
+      "enable": "Enable"
+    }
+  },
+  "notifications_toast": {
+    "view": "View",
+    "sound": "Play a sound",
+    "sound_help": "Plays a chime when a notification arrives while the app is open. This setting applies to this device only."
+  }
+}

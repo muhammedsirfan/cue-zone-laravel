@@ -1,0 +1,23 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Requests\Settings;
+
+use App\Http\Requests\BaseFormRequest;
+use App\Http\Requests\Concerns\PasswordValidationRules;
+use Illuminate\Contracts\Validation\ValidationRule;
+
+final class PasswordUpdateRequest extends BaseFormRequest
+{
+    use PasswordValidationRules;
+
+    /** @return array<string, ValidationRule|array<mixed>|string> */
+    public function rules(): array
+    {
+        return [
+            'current_password' => $this->currentPasswordRules(),
+            'password' => $this->passwordRules(),
+        ];
+    }
+}

@@ -1,0 +1,41 @@
+{
+    "agents": [
+        "copilot",
+        "claude_code"
+    ],
+    "cloud": false,
+    "guidelines": true,
+    "mcp": true,
+    "nightwatch": false,
+    "packages": [
+        "spatie/guidelines-skills",
+        "spatie/laravel-permission",
+        "spatie/laravel-query-builder",
+        "fruitcake/laravel-debugbar",
+        "spatie/laravel-backup",
+        "maatwebsite/excel",
+        "pestphp/pest-plugin-agent"
+    ],
+    "sail": false,
+    "skills": [
+        "infer-conventions",
+        "laravel-best-practices",
+        "testing-best-practices",
+        "telescope-debugging",
+        "wayfinder-development",
+        "inertia-react-development",
+        "tailwindcss-development",
+        "laravel-excel",
+        "laravel-permission-development",
+        "laravel-query-builder",
+        "pest-plugin-agent",
+        "spatie-javascript",
+        "spatie-laravel-php",
+        "spatie-security",
+        "spatie-version-control",
+        "project-conventions",
+        "project-review",
+        "ultracite",
+        "web-design-guidelines"
+    ]
+}

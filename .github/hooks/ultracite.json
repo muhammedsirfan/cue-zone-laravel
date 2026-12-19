@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "hooks": {
+    "PostToolUse": [
+      {
+        "command": "pnpm exec ultracite fix --skip=correctness/noUnusedImports --hook",
+        "type": "command"
+      }
+    ]
+  }
+}

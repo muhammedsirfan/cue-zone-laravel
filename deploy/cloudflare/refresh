@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""Refresh the Cloudflare IP ranges that nginx trusts for the real client address.
+
+Install as /usr/local/sbin/cloudflare-refresh (root, 0700) and run it weekly from refresh.timer.
+It writes two files: a geo map for the http context (conf.d) and a set_real_ip_from list for the
+server context (snippets). Downloaded lines are validated as CIDRs first; the files are rewritten
+only when the set of ranges changes; `nginx -t` gates every swap and the old files come back when
+it fails. Run it once by hand before nginx includes the two files. `--dry-run` prints the diff only.
+"""
+
+import datetime
+import difflib
+import ipaddress
+import os
+import re
+import shutil
+import subprocess
+import sys
+import urllib.request
+
+SOURCES = {4: "https://www.cloudflare.com/ips-v4", 6: "https://www.cloudflare.com/ips-v6"}
+MIN_COUNT = {4: 10, 6: 4}
+PREFIX_BOUNDS = {4: (8, 24), 6: (12, 48)}
+MAX_SHRINK = 0.2
+GEO_FILE = "/etc/nginx/conf.d/cloudflare.conf"
+REALIP_FILE = "/etc/nginx/snippets/cloudflare-realip.conf"
+DRY_RUN = "--dry-run" in sys.argv
+
+
+def log(message):
+    print(message, flush=True)
+
+
+def fetch():
+    ranges = []
+    for version, url in SOURCES.items():
+        request = urllib.request.Request(url, headers={"User-Agent": "cloudflare-refresh"})
+        with urllib.request.urlopen(request, timeout=30) as response:
+            lines = [line.strip() for line in response.read().decode().splitlines() if line.strip()]
+        networks = []
+        for line in lines:
+            if "/" not in line:
+                raise ValueError(f"{url} returned a line without a prefix length: {line!r}")
+            network = ipaddress.ip_network(line, strict=True)
+            low, high = PREFIX_BOUNDS[version]
+            if network.version != version or not network.is_global or not low <= network.prefixlen <= high:
+                raise ValueError(f"{url} returned an unexpected range: {line!r}")
+            networks.append(str(network))
+        if len(networks) < MIN_COUNT[version]:
+            raise ValueError(f"{url} returned {len(networks)} ranges, fewer than {MIN_COUNT[version]}")
+        ranges += networks
+    return ranges
+
+
+def geo_file(ranges):
+    lines = [
+        f"# Cloudflare ranges, {datetime.date.today().isoformat()}. Written by cloudflare-refresh; do not edit.",
+        "geo $realip_remote_addr $from_cloudflare {",
+        "    default 0;",
+        "    127.0.0.1/32 1;",
+        "    ::1/128 1;",
+    ]
+    lines += [f"    {cidr} 1;" for cidr in ranges]
+    lines.append("}")
+    return "\n".join(lines) + "\n"
+
+
+def realip_file(ranges):
+    lines = ["# Written by cloudflare-refresh; do not edit."]
+    lines += [f"set_real_ip_from {cidr};" for cidr in ranges]
+    lines.append("real_ip_header CF-Connecting-IP;")
+    return "\n".join(lines) + "\n"
+
+
+def installed_ranges(path):
+    if not os.path.exists(path):
+        return set()
+    with open(path) as handle:
+        text = handle.read()
+    found = re.findall(r"^\s*(?:set_real_ip_from\s+)?([0-9a-fA-F:.]+/\d+)(?:\s+1)?;", text, re.M)
+    return {str(ipaddress.ip_network(cidr)) for cidr in found if cidr not in ("127.0.0.1/32", "::1/128")}
+
+
+def restore(backups, created):
+    for path, backup in backups.items():
+        os.replace(backup, path)
+    for path in created:
+        os.remove(path)
+
+
+def apply(files, wanted):
+    changed = {path: content for path, content in files.items() if installed_ranges(path) != wanted}
+    if not changed:
+        log("ranges unchanged, nothing to write")
+        return
+
+    backups = {}
+    created = []
+    for path, content in changed.items():
+        old = ""
+        if os.path.exists(path):
+            with open(path) as handle:
+                old = handle.read()
+        for line in difflib.unified_diff(old.splitlines(), content.splitlines(), path, path + " (new)", lineterm=""):
+            log(line)
+        if DRY_RUN:
+            continue
+        if os.path.exists(path):
+            backups[path] = path + ".bak-cf-refresh"
+            shutil.copy2(path, backups[path])
+        else:
+            created.append(path)
+        temp = path + ".new-cf-refresh"
+        with open(temp, "w") as handle:
+            handle.write(content)
+        os.chmod(temp, 0o644)
+        os.replace(temp, path)
+
+    if DRY_RUN:
+        log("dry run: nothing written")
+        return
+
+    if subprocess.run(["nginx", "-t"]).returncode != 0:
+        restore(backups, created)
+        log("nginx -t failed: previous files restored, nothing reloaded")
+        sys.exit(1)
+    if subprocess.run(["systemctl", "reload", "nginx"]).returncode != 0:
+        restore(backups, created)
+        log("nginx reload failed: previous files restored, so the next run retries")
+        sys.exit(1)
+    for backup in backups.values():
+        os.remove(backup)
+    log(f"{len(changed)} file(s) updated and nginx reloaded")
+
+
+def main():
+    ranges = fetch()
+    wanted = set(ranges)
+    current = installed_ranges(REALIP_FILE)
+    if current and len(wanted) < len(current) * (1 - MAX_SHRINK):
+        log(f"refusing: Cloudflare lists {len(wanted)} ranges, {len(current)} installed (shrink over {int(MAX_SHRINK * 100)}%)")
+        sys.exit(1)
+    log(f"fetched {len(ranges)} ranges")
+    apply({GEO_FILE: geo_file(ranges), REALIP_FILE: realip_file(ranges)}, wanted)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as error:  # A fetch or validation error leaves every file as it was.
+        log(f"cloudflare-refresh failed: {error}")
+        sys.exit(1)

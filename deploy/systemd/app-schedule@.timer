@@ -1,0 +1,10 @@
+# Enable with: systemctl enable --now app-schedule@<name>.timer
+[Unit]
+Description=Run the scheduler every minute (%i)
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

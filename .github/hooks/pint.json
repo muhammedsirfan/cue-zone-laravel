@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "hooks": {
+    "PostToolUse": [
+      {
+        "command": "vendor/bin/pint --dirty --format agent",
+        "type": "command"
+      }
+    ]
+  }
+}

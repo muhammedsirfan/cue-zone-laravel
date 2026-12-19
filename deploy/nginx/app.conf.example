@@ -1,0 +1,158 @@
+# Install as /etc/nginx/sites-available/app (enable by symlink), replacing example.com, "app" and
+# /var/www/app with your domain, app user and DEPLOY_PATH. TLS: Let's Encrypt, HTTP-01 webroot.
+#
+# Behind Cloudflare: run deploy/cloudflare/refresh once, then uncomment the three Cloudflare lines.
+# They trust the real client address only from Cloudflare ranges and drop all other traffic.
+# Catch-all: a request for any other Host (or none) is dropped, so a forged Host header never reaches
+# the app and cannot poison the password-reset and verification links it builds from the request.
+server {
+    listen 80 default_server;
+    listen [::]:80 default_server;
+    server_name _;
+    return 444;
+}
+
+server {
+    listen 443 ssl default_server;
+    listen [::]:443 ssl default_server;
+    server_name _;
+    ssl_reject_handshake on;
+    return 444;
+}
+
+server {
+    listen 80;
+    listen [::]:80;
+    # Exact host names only: no wildcard, regex or catch-all here.
+    server_name example.com;
+
+    # include snippets/cloudflare-realip.conf;
+
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/letsencrypt;
+        default_type text/plain;
+        try_files $uri =404;
+    }
+
+    location / {
+        # if ($from_cloudflare = 0) { return 444; }
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
+    # Exact host names only: no wildcard, regex or catch-all here.
+    server_name example.com;
+
+    ssl_certificate     /etc/letsencrypt/live/example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/example.com/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+
+    # include snippets/cloudflare-realip.conf;
+    # if ($from_cloudflare = 0) { return 444; }
+
+    # Also here, so renewal survives an "always use HTTPS" redirect of the HTTP-01 challenge.
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/letsencrypt;
+        default_type text/plain;
+        try_files $uri =404;
+    }
+
+    # The deploy script flips this symlink; $realpath_root below hands PHP-FPM the real release path.
+    root /var/www/app/current/public;
+    index index.php;
+    charset utf-8;
+
+    # Must clear the largest upload in config/uploads.php (50 MB video) plus multipart overhead.
+    client_max_body_size 60M;
+
+    # A location with its own add_header drops these, so /build/ and /sw.js repeat them.
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+
+    # Reverb's HTTP API (server-side publishing): reachable from the server itself only.
+    location ^~ /apps {
+        allow 127.0.0.1;
+        allow ::1;
+        deny all;
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # Reverb websockets, public.
+    location ~ ^/app(/|$) {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+    }
+
+    location ^~ /build/ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        access_log off;
+        try_files $uri =404;
+    }
+
+    location = /sw.js {
+        expires off;
+        add_header Cache-Control "no-cache, no-store, must-revalidate";
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        try_files $uri =404;
+    }
+
+    location / {
+        try_files $uri $uri/ /index.php?$query_string;
+    }
+
+    # Only the front controller runs; any other .php (for example under the storage link) is a 404.
+    location ~ \.php$ {
+        return 404;
+    }
+
+    location = /index.php {
+        fastcgi_pass unix:/run/php/php8.4-fpm-app.sock;
+        fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
+        fastcgi_param DOCUMENT_ROOT $realpath_root;
+        fastcgi_read_timeout 120s;
+        # CSP, preload Link and cookie headers outgrow the 4k default (502 "upstream sent too big header").
+        fastcgi_buffer_size 32k;
+        fastcgi_buffers 16 16k;
+        include fastcgi_params;
+        # Keep these only when TRUSTED_PROXIES lists nothing: the real address is already set above.
+        fastcgi_param HTTP_X_FORWARDED_FOR "";
+        fastcgi_param HTTP_X_FORWARDED_HOST "";
+        fastcgi_param HTTP_X_FORWARDED_PROTO "";
+        fastcgi_param HTTP_X_FORWARDED_PORT "";
+    }
+
+    location ~ /\.(?!well-known).* {
+        deny all;
+    }
+
+    error_page 404 /index.php;
+    access_log /var/log/nginx/app-access.log;
+    error_log  /var/log/nginx/app-error.log;
+}

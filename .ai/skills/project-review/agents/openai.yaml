@@ -1,0 +1,5 @@
+# project-review is a deliberate pre-merge pass, never something to run while
+# writing the code it would review. `disable-model-invocation: true` in SKILL.md
+# says so for Claude; this says the same to Codex.
+policy:
+  allow_implicit_invocation: false

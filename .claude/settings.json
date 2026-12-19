@@ -1,0 +1,112 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(php artisan test *)",
+      "Bash(rtk php artisan test *)",
+      "Bash(vendor/bin/pest *)",
+      "Bash(rtk vendor/bin/pest *)",
+      "Bash(composer test*)",
+      "Bash(rtk composer test*)",
+      "Bash(vendor/bin/phpstan *)",
+      "Bash(rtk vendor/bin/phpstan *)",
+      "Bash(pnpm types*)",
+      "Bash(rtk pnpm types*)",
+      "Bash(pnpm test*)",
+      "Bash(rtk pnpm test*)",
+      "Bash(vendor/bin/pint --dirty --format agent)",
+      "Bash(rtk vendor/bin/pint --dirty --format agent)",
+      "Bash(git status)",
+      "Bash(rtk git status)",
+      "Bash(git status --short)",
+      "Bash(rtk git status --short)",
+      "Bash(git diff)",
+      "Bash(rtk git diff)",
+      "Bash(git diff --stat)",
+      "Bash(rtk git diff --stat)",
+      "Bash(git log --oneline*)",
+      "Bash(rtk git log --oneline*)",
+      "Bash(composer lint)",
+      "Bash(rtk composer lint)"
+    ],
+    "deny": [
+      "Read(./public/build/**)",
+      "Read(./storage/logs/**)",
+      "Read(./.env)",
+      "Read(./.env.local)",
+      "Read(./.env.production)",
+      "Read(./auth.json)",
+      "Read(./.env.staging)",
+      "Read(./.env.backup)",
+      "Read(./.env.*.local)",
+      "Read(./storage/*.key)",
+      "Read(./**/*firebase-adminsdk*.json)",
+      "Read(./**/service-account*.json)",
+      "Bash(cat .env)",
+      "Bash(cat ./.env)",
+      "Bash(rtk cat .env)"
+    ],
+    "ask": [
+      "Bash(php artisan migrate:fresh*)",
+      "Bash(rtk php artisan migrate:fresh*)",
+      "Bash(php artisan db:wipe*)",
+      "Bash(rtk php artisan db:wipe*)",
+      "Bash(php artisan foundation:init*)",
+      "Bash(rtk php artisan foundation:init*)",
+      "Bash(git push*)",
+      "Bash(rtk git push*)",
+      "Bash(git reset --hard*)",
+      "Bash(rtk git reset --hard*)",
+      "Bash(git clean*)",
+      "Bash(rtk git clean*)",
+      "Bash(git checkout -- *)",
+      "Bash(rtk git checkout -- *)",
+      "Bash(git branch -D*)",
+      "Bash(rtk git branch -D*)",
+      "Bash(rtk proxy *)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && pnpm exec ultracite fix --skip=correctness/noUnusedImports --hook"
+          }
+        ]
+      },
+      {
+        "matcher": "Write|Edit|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && vendor/bin/pint --dirty --format agent"
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cat >/dev/null || true; command -v code-review-graph >/dev/null 2>&1 || exit 0; git rev-parse --git-dir >/dev/null 2>&1 && code-review-graph update --skip-flows --repo \"$(git rev-parse --show-toplevel 2>/dev/null)\" || true",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cat >/dev/null || true; command -v code-review-graph >/dev/null 2>&1 || exit 0; git rev-parse --git-dir >/dev/null 2>&1 && code-review-graph status --repo \"$(git rev-parse --show-toplevel 2>/dev/null)\" || echo 'Not a git repo, skipping'",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

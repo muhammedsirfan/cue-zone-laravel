@@ -1,0 +1,28 @@
+# Instance name = the app user and the /var/www/<name> directory. Enable with:
+#   systemctl enable --now app-queue-long@<name>
+# --timeout must clear the longest job on the long queue; TimeoutStopSec must clear --timeout.
+[Unit]
+Description=Queue worker, long queue: backups, campaigns, exports (%i)
+After=network.target
+ConditionPathExists=/var/www/%i/current/vendor/autoload.php
+
+[Service]
+User=%i
+Group=%i
+UMask=0027
+WorkingDirectory=/var/www/%i/current
+ExecStart=/usr/bin/php artisan queue:work redis-long --queue=long --sleep=5 --tries=3 --timeout=1830 --max-time=3600
+Restart=always
+RestartSec=5
+TimeoutStopSec=1900
+NoNewPrivileges=true
+PrivateTmp=true
+# strict makes the file system read-only except /dev, /proc, /sys and the private /tmp, so releases stay read-only and only
+# shared/ (storage, tmp) is writable. Connecting to a Unix socket (MySQL, Redis under /run) works on a read-only mount and
+# needs no entry; add a path to ReadWritePaths only for files the app writes.
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=-/var/www/%i/shared
+
+[Install]
+WantedBy=multi-user.target

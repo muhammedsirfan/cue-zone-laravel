@@ -1,0 +1,169 @@
+/*
+ * The project's own design tokens, imported by app.css after the foundation
+ * palette so anything set here wins. A token set in `:root` applies in both
+ * schemes, because this file comes after the palette's `.dark` block; set it
+ * again in `.dark` to give dark mode its own value, for example:
+ *
+ *   :root {
+ *     --sidebar: oklch(0.98 0.01 165);
+ *   }
+ *
+ *   .dark {
+ *     --sidebar: oklch(0.2 0.02 165);
+ *   }
+ *
+ * `--primary`, `--ring`, `--sidebar-primary`, `--sidebar-ring` and their
+ * foregrounds come from `themeColor` in resources/js/config/app.ts, which sets
+ * them inline on <html>, so set the brand colour there instead.
+ */
+
+/*
+ * Cue Zone brand, from the dashboard design: a white sidebar beside a soft grey
+ * workspace, white cards without borders, filled form fields and a green
+ * primary. Colours are set for the light scheme only, so dark mode keeps the
+ * foundation palette.
+ */
+:root {
+  --radius: 0.75rem;
+  --brand-gradient: linear-gradient(
+    150deg,
+    #16924c 0%,
+    #0f7a3e 45%,
+    #0b5e31 100%
+  );
+  --brand-soft: #e9f6ee;
+  --brand-ink: #0b5e31;
+  --field: #f5f6f8;
+}
+
+:root:not(.dark) {
+  --foreground: #111827;
+  --card-foreground: #111827;
+  --popover-foreground: #111827;
+  --background: #f5f6f8;
+  --muted: #f1f2f4;
+  --muted-foreground: #6b7280;
+  --secondary: #f1f2f4;
+  --accent: #f3f4f6;
+  --border: #e8eaee;
+  --input: #e3e5e9;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #374151;
+  --sidebar-accent: #f3f4f6;
+  --sidebar-accent-foreground: #111827;
+  --sidebar-border: #eef0f3;
+}
+
+.dark {
+  --brand-soft: oklch(0.3 0.06 155);
+  --brand-ink: oklch(0.85 0.12 155);
+  --field: var(--input);
+}
+
+/*
+ * Cards: no outline, a soft shadow, as in the design. Inside a card the
+ * "background" is the card, so table cells stay white.
+ */
+:root:not(.dark) [data-slot="card"] {
+  --background: var(--card);
+  --tw-ring-color: transparent;
+  box-shadow: 0 1px 3px rgb(16 24 40 / 0.05);
+}
+
+/* Primary buttons: the brand green, darker on hover. */
+[data-slot="button"].bg-primary {
+  color: #fff;
+}
+
+[data-slot="button"].bg-primary:hover {
+  background-color: #0b5e31;
+}
+
+/* Sidebar: roomier items, a dark pill for the current page, small caps group titles. */
+[data-slot="sidebar-menu-button"][data-size="default"] {
+  height: 2.5rem;
+  padding-inline: 0.75rem;
+  border-radius: 0.625rem;
+}
+
+[data-slot="sidebar-menu-button"][data-active] {
+  color: #fff;
+  background: linear-gradient(180deg, #2b2b2b, #0a0a0a);
+  box-shadow: 0 2px 6px rgb(10 10 10 / 0.12);
+}
+
+.dark [data-slot="sidebar-menu-button"][data-active] {
+  color: #0a0a0a;
+  background: #f5f6f8;
+}
+
+[data-slot="sidebar-group-label"] {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+/*
+ * Form fields on a white surface (a card, a section card, a sheet or a dialog):
+ * filled, borderless and 44px tall. Fields straight on the grey page keep
+ * their outline, or they would disappear into it.
+ */
+:root:not(.dark)
+  :is(
+    [data-slot="card"],
+    [data-slot="form-section"][data-card],
+    [data-slot="sheet-content"],
+    [data-slot="dialog-content"]
+  )
+  form[data-slot="x-form"]
+  :is(
+    [data-slot="input"],
+    [data-slot="textarea"],
+    [data-slot="select-trigger"],
+    [data-slot="input-group"],
+    .x-field-surface
+  ),
+:root:not(.dark)
+  form[data-slot="x-form"]
+  :is([data-slot="card"], [data-slot="form-section"][data-card])
+  :is(
+    [data-slot="input"],
+    [data-slot="textarea"],
+    [data-slot="select-trigger"],
+    [data-slot="input-group"],
+    .x-field-surface
+  ) {
+  background-color: var(--field);
+  border-color: transparent;
+}
+
+form[data-slot="x-form"]
+  :is([data-slot="card"], [data-slot="form-section"][data-card])
+  :is(
+    [data-slot="input"],
+    [data-slot="select-trigger"],
+    [data-slot="input-group"],
+    .x-field-surface
+  ):not(textarea, [data-slot="input-group"] *) {
+  min-height: 2.75rem;
+  border-radius: 0.625rem;
+}
+
+form[data-slot="x-form"]
+  :is([data-slot="field-label"], label[data-slot="label"]) {
+  font-weight: 600;
+}
+
+/* Data tables sit on a white panel, like the cards around them. */
+:root:not(.dark) div.border:has(> [data-slot="table-container"]) {
+  --background: var(--card);
+  background-color: var(--card);
+  border-color: transparent;
+  border-radius: 1rem;
+  box-shadow: 0 1px 3px rgb(16 24 40 / 0.05);
+}
+
+:root:not(.dark) div.border:has(> [data-slot="table-container"]) thead th {
+  background-color: #f7f8fa;
+}

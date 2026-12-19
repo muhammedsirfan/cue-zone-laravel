@@ -1,0 +1,184 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers;
+
+use App\Enums\TicketStatus;
+use App\Enums\VendorPermission;
+use App\Models\ServiceDevice;
+use App\Models\Ticket;
+use App\Models\TicketEvent;
+use App\Models\User;
+use App\Models\VendorSetting;
+use App\Support\Tenancy\VendorAccess;
+use App\Support\Tenancy\VendorContext;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/**
+ * What scanning a device sticker opens. Staff of the device's shop go straight
+ * to its history; anyone else is the customer, who proves the phone number the
+ * device was booked under and then sees its visits' status, never staff notes.
+ */
+final class QrController extends Controller
+{
+    private const string SESSION_KEY = 'qr_verified';
+
+    private const int VERIFIED_MINUTES = 30;
+
+    /**
+     * Digits only, and the local number alone is enough: a customer types
+     * "050 123 4567" for "+971 50 123 4567".
+     */
+    public static function phoneMatches(string $stored, string $entered): bool
+    {
+        $stored = (string) preg_replace('/\D+/', '', $stored);
+        $entered = mb_ltrim((string) preg_replace('/\D+/', '', $entered), '0');
+
+        return mb_strlen($entered) >= 7 && $stored !== '' && str_ends_with($stored, $entered);
+    }
+
+    public function show(Request $request, string $token, VendorContext $context): Response|RedirectResponse
+    {
+        $device = $this->device($token, $context);
+        $user = $request->user();
+
+        if ($user instanceof User && $user->vendor_id === $device->vendor_id) {
+            $redirect = $context->run($device->vendor, fn (): ?RedirectResponse => $this->staffDestination($user, $device));
+
+            if ($redirect instanceof RedirectResponse) {
+                return $redirect;
+            }
+        }
+
+        $locale = $this->locale($request, $device);
+
+        return $context->run($device->vendor, fn (): Response => Inertia::render('public/device-status', [
+            'token' => $token,
+            'locale' => $locale,
+            'copy' => trans('tickets.status_page', [], $locale),
+            'shop' => $this->shop($device),
+            'device' => ['code' => $device->code, 'label' => $device->label],
+            'verified' => $this->isVerified($request, $token),
+            'visits' => $this->isVerified($request, $token) ? $this->visits($device, $locale) : [],
+        ]));
+    }
+
+    public function verify(Request $request, string $token, VendorContext $context): RedirectResponse
+    {
+        $device = $this->device($token, $context);
+        $data = $request->validate(['phone' => ['required', 'string', 'max:32']]);
+        $locale = $this->locale($request, $device);
+
+        // Per device and per visitor, so a stranger can neither brute-force one
+        // sticker nor sweep many from one address.
+        $keys = ['qr-verify:'.$device->id, 'qr-verify-ip:'.$request->ip()];
+
+        foreach ($keys as $key) {
+            if (RateLimiter::tooManyAttempts($key, 5)) {
+                throw ValidationException::withMessages(['phone' => trans('tickets.status_page.too_many', ['minutes' => (int) ceil(RateLimiter::availableIn($key) / 60)], $locale)]);
+            }
+        }
+
+        $phone = $context->run($device->vendor, fn (): string => $device->customer->phone);
+
+        if (! self::phoneMatches($phone, $data['phone'])) {
+            foreach ($keys as $key) {
+                RateLimiter::hit($key, 15 * 60);
+            }
+
+            throw ValidationException::withMessages(['phone' => trans('tickets.status_page.mismatch', [], $locale)]);
+        }
+
+        RateLimiter::clear($keys[0]);
+        $request->session()->put(self::SESSION_KEY.'.'.$token, now()->addMinutes(self::VERIFIED_MINUTES)->getTimestamp());
+
+        return to_route('qr.show', ['token' => $token, 'lang' => $request->query('lang')]);
+    }
+
+    private function device(string $token, VendorContext $context): ServiceDevice
+    {
+        abort_unless(preg_match('/^[A-Za-z0-9]{40}$/', $token) === 1, 404);
+
+        $device = $context->asPlatform(fn (): ?ServiceDevice => ServiceDevice::query()->with('vendor')->where('qr_token', $token)->first());
+
+        // A suspended or closed shop's stickers go quiet with it.
+        abort_if(! $device instanceof ServiceDevice || $device->vendor?->status->allowsSignIn() !== true, 404);
+
+        return $device;
+    }
+
+    private function staffDestination(User $user, ServiceDevice $device): ?RedirectResponse
+    {
+        if (VendorAccess::allows($user, VendorPermission::Customers)) {
+            return to_route('vendor.devices.show', $device);
+        }
+
+        $ticket = $device->openTicket();
+
+        return $ticket instanceof Ticket && VendorAccess::allows($user, VendorPermission::TicketsView, $ticket)
+            ? to_route('vendor.tickets.show', $ticket)
+            : null;
+    }
+
+    private function isVerified(Request $request, string $token): bool
+    {
+        return (int) $request->session()->get(self::SESSION_KEY.'.'.$token, 0) > now()->getTimestamp();
+    }
+
+    private function locale(Request $request, ServiceDevice $device): string
+    {
+        $asked = $request->query('lang');
+
+        if (in_array($asked, ['en', 'ar'], true)) {
+            return $asked;
+        }
+
+        return in_array($device->vendor->locale, ['en', 'ar'], true) ? $device->vendor->locale : 'en';
+    }
+
+    /**
+     * @return array{name: string, phone: ?string, address: ?string, logo: ?string}
+     */
+    private function shop(ServiceDevice $device): array
+    {
+        $settings = VendorSetting::current();
+
+        return [
+            'name' => $settings->display_name ?: $device->vendor->name,
+            'phone' => $settings->phone ?: $device->vendor->phone,
+            'address' => $settings->address ?: $device->vendor->address,
+            'logo' => $settings->logoUrl(),
+        ];
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function visits(ServiceDevice $device, string $locale): array
+    {
+        $currency = $device->vendor->currency;
+
+        return $device->tickets()->with(['events' => fn ($query) => $query->whereIn('type', ['status', 'reopened'])])->latest('id')->limit(10)->get()
+            ->map(fn (Ticket $ticket): array => [
+                'number' => $ticket->number,
+                'status' => $ticket->status->value,
+                'status_label' => $ticket->status->customerLabel($locale),
+                'step' => $ticket->status->step(),
+                'problem' => $ticket->problem,
+                'received_on' => $ticket->created_at?->toIso8601String(),
+                'expected_delivery_on' => $ticket->expected_delivery_on?->toDateString(),
+                'estimate' => $ticket->status === TicketStatus::Diagnosed && $ticket->estimated_cost !== null ? "{$currency} {$ticket->estimated_cost}" : null,
+                'amount_due' => in_array($ticket->status, [TicketStatus::Ready, TicketStatus::Delivered], true) && $ticket->final_amount !== null ? "{$currency} {$ticket->final_amount}" : null,
+                'history' => $ticket->events->map(fn (TicketEvent $event): array => [
+                    'status' => TicketStatus::from((string) $event->to_status)->customerLabel($locale),
+                    'at' => $event->created_at?->toIso8601String(),
+                ])->values()->all(),
+            ])->values()->all();
+    }
+}

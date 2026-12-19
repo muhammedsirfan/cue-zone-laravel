@@ -1,0 +1,82 @@
+/vendor/
+node_modules/
+npm-debug.log
+yarn-error.log
+
+# Laravel 4 specific
+bootstrap/compiled.php
+app/storage/
+
+# Laravel 5 & Lumen specific
+public/storage
+public/hot
+
+# Laravel 5 & Lumen specific with changed public path
+public_html/storage
+public_html/hot
+
+storage/*.key
+.env
+.env.testing.local
+Homestead.yaml
+Homestead.json
+/.vagrant
+.phpunit.result.cache
+
+/public/build
+/storage/pail
+/storage/coverage
+.env.backup
+.env.production
+.phpactor.json
+auth.json
+resources/js/generated/
+# `wayfinder:generate` with no --path writes here instead of the resources/js/generated
+# that vite.config.ts configures and every import uses. Ignored so a stray run
+# does not leave 46 orphan files behind.
+resources/js/actions/
+resources/js/routes/
+resources/js/wayfinder/
+# Symlinks into .ai/skills/** (the tracked copies). Git cannot stage paths
+# beyond a symlink, so these mirrors stay untracked and local. `agents:verify
+# --fix` recreates them, and it runs inside `composer run generate`.
+/.claude/skills/project-conventions
+/.github/skills/project-conventions
+/.claude/skills/project-review
+/.github/skills/project-review
+/.claude/skills/ultracite
+/.github/skills/ultracite
+/.claude/skills/wayfinder-development
+/.github/skills/wayfinder-development
+/.claude/skills/web-design-guidelines
+/.github/skills/web-design-guidelines
+
+# Codex reads its skills from here. Every entry is a symlink into
+# .claude/skills, so the tree is rebuilt rather than committed.
+/.agents/
+
+# Service-account credentials. These belong in an environment variable or a
+# secret store, never in the repository — a foundation that ships one leaks it
+# into every project created from it.
+*firebase-adminsdk*.json
+/service-account*.json
+
+# macOS directory metadata.
+.DS_Store
+
+# Language-server scratch files written by the Laravel LSP into the framework
+# cache. Regenerated on demand, and a stray one makes `foundation:init` refuse
+# to run on a dirty tree.
+/storage/framework/lsp-*.php
+
+# Screenshots written by pest-plugin-browser, including every --agent run
+# that calls screenshot(). Diagnostic output, never source.
+/tests/Browser/Screenshots/
+# Traces the same plugin writes for failed tests; tests/Pest.php creates the
+# empty directory so the plugin's cleanup does not warn.
+/tests/Browser/Traces/
+# Added by code-review-graph
+.code-review-graph/
+
+# Personal Codex hooks (machine-specific paths)
+/.codex/hooks.json

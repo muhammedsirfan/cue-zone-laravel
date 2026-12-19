@@ -1,0 +1,11 @@
+# Install as /etc/systemd/system/cloudflare-refresh.timer, then: systemctl enable --now cloudflare-refresh.timer
+[Unit]
+Description=Refresh the Cloudflare IP ranges weekly
+
+[Timer]
+OnCalendar=Mon *-*-* 03:00:00 UTC
+Persistent=true
+RandomizedDelaySec=1800
+
+[Install]
+WantedBy=timers.target

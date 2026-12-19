@@ -1,0 +1,12 @@
+{
+  "If that email address is registered, a password reset link is on its way.": "إذا كان عنوان البريد الإلكتروني هذا مسجلاً، فسيتم إرسال رابط إعادة تعيين كلمة المرور.",
+  "Your password has been reset. You can now sign in.": "تم إعادة تعيين كلمة المرور. يمكنك الآن تسجيل الدخول.",
+  "This category is not sent on that channel.": "لا تُرسل هذه الفئة عبر هذه القناة.",
+  "This category cannot be turned off.": "لا يمكن إيقاف هذه الفئة.",
+  "The :attribute field may not be longer than :max bytes.": "يجب ألا يتجاوز حقل :attribute :max بايت.",
+  "The :attribute field must be a Firebase registration token or installation ID.": "يجب أن يكون حقل :attribute رمز تسجيل Firebase أو معرّف تثبيت Firebase.",
+  "Your verification code is :code. It expires in :minutes minutes.": "رمز التحقق الخاص بك هو :code. تنتهي صلاحيته خلال :minutes دقائق.",
+  "You have too many uploads waiting to be attached. Attach or discard some before uploading more.": "لديك عدد كبير من الملفات المرفوعة التي لم يتم إرفاقها بعد. أرفق بعضها أو تخلَّ عنها قبل رفع المزيد.",
+  "The :attribute field must be a file you uploaded.": "يجب أن يكون حقل :attribute ملفًا قمت برفعه.",
+  "Whoops!": "عذرًا!"
+}

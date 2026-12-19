@@ -1,0 +1,407 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/figtree";
+
+@plugin "@tailwindcss/typography";
+
+@source "../views";
+@source "../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php";
+
+@custom-variant dark (&:is(.dark *));
+@custom-variant pointer-coarse (@media (pointer: coarse));
+
+/* Hide the scrollbar while keeping the element scrollable (used by AttachmentGroup). */
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+:root {
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --destructive-foreground: oklch(0.577 0.245 27.325);
+  --success: oklch(0.45 0.09 170);
+  --warning: oklch(0.5 0.12 60);
+  --info: oklch(0.49 0.2 264);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --radius: 0.625rem;
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
+}
+
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --destructive-foreground: oklch(0.637 0.237 25.331);
+  --success: oklch(0.74 0.12 168);
+  --warning: oklch(0.82 0.12 75);
+  --info: oklch(0.72 0.12 260);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
+}
+
+/* Project overrides of the palette above; the file is the project's own.
+   Tailwind inlines this import where it stands, so it must follow the palette. */
+/* biome-ignore lint/correctness/noInvalidPositionAtImportRule: Tailwind inlines it in place */
+@import "./project.css";
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+  }
+
+  button {
+    @apply cursor-pointer transition-all duration-200 ease-in-out hover:opacity-80;
+  }
+  html {
+    @apply font-sans;
+  }
+}
+
+/*
+ * One touch-size rule. components/shadcn/ui/** has no coarse-pointer size and
+ * must stay byte-identical to the registry, so every chrome control is lifted
+ * to 44 px here instead of at each call site. Sits in `components` so a
+ * utility such as `min-h-0` still wins at a call site.
+ *
+ * Dense contexts (inline-edit cells, the editor toolbar) mark themselves
+ * `data-density="compact"`: their controls keep their box and get a 44 px hit
+ * area from ::after. Buttons inside an input group and the calendar grid are
+ * sized by their container and skip the lift the same way.
+ *
+ * `.group/button` is matched next to `data-slot="button"` because a
+ * `PopoverTrigger`/`DropdownMenuTrigger` that renders a Button overwrites its
+ * data-slot with its own, while the class from buttonVariants always stays.
+ */
+@layer components {
+  @media (pointer: coarse) {
+    :is(
+        [data-slot="button"],
+        .group\/button,
+        [data-slot="input"],
+        [data-slot="select-trigger"],
+        [data-slot="toggle"],
+        [data-slot="tabs-trigger"],
+        [data-slot="input-group"],
+        [data-slot="form-actions"] :is(button, a),
+        [data-touch-target]
+      ):not(
+        :is(
+            [data-density="compact"],
+            [data-slot="input-group"],
+            [data-slot="calendar"]
+          )
+          *
+      ) {
+      min-height: 2.75rem;
+    }
+
+    :is(
+        [data-slot="button"],
+        .group\/button,
+        [data-slot="toggle"],
+        [data-slot="tabs-trigger"],
+        [data-slot="form-actions"] :is(button, a),
+        [data-touch-target]
+      ):not(
+        :is(
+            [data-density="compact"],
+            [data-slot="input-group"],
+            [data-slot="calendar"]
+          )
+          *
+      ) {
+      min-width: 2.75rem;
+    }
+
+    :is([data-density="compact"], [data-slot="input-group"])
+      :is(
+        [data-slot="button"],
+        .group\/button,
+        [data-slot="select-trigger"],
+        [data-slot="toggle"]
+      ) {
+      position: relative;
+
+      &::after {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: max(100%, 2.75rem);
+        height: max(100%, 2.75rem);
+        content: "";
+        translate: -50% -50%;
+      }
+    }
+  }
+}
+
+/* Hide spinners in number input (Chrome, Safari, Edge) */
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
+}
+
+/* Hide spinner in Firefox */
+input[type="number"] {
+  -moz-appearance: textfield;
+}
+
+@theme inline {
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --font-sans: "Figtree Variable", sans-serif;
+  --font-heading: var(--font-sans);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Rich text editor (Tiptap) — styles `prose` doesn't cover.                  */
+/* Class-based selectors override `prose`'s low-specificity :where() rules.    */
+/* -------------------------------------------------------------------------- */
+.tiptap-editor {
+  outline: none;
+}
+
+.tiptap-editor .is-editor-empty:first-child::before,
+.tiptap-editor .is-empty::before {
+  float: inline-start;
+  height: 0;
+  color: var(--muted-foreground);
+  pointer-events: none;
+  content: attr(data-placeholder);
+}
+
+.tiptap-editor a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.tiptap-editor img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0.5rem 0;
+  border-radius: var(--radius-md);
+}
+
+.tiptap-editor img.ProseMirror-selectednode {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.tiptap-editor hr {
+  margin: 1rem 0;
+  border: none;
+  border-top: 1px solid var(--border);
+}
+
+.tiptap-editor code {
+  padding: 0.125rem 0.35rem;
+  font-size: 0.85em;
+  background: var(--muted);
+  border-radius: var(--radius-sm);
+}
+
+.tiptap-editor pre {
+  padding: 0.75rem 1rem;
+  overflow-x: auto;
+  color: var(--foreground);
+  background: var(--muted);
+  border-radius: var(--radius-md);
+}
+
+.tiptap-editor pre code {
+  padding: 0;
+  background: none;
+}
+
+.tiptap-editor blockquote {
+  padding-inline-start: 1rem;
+  font-style: italic;
+  color: var(--muted-foreground);
+  border-inline-start: 3px solid var(--border);
+}
+
+.tiptap-editor mark {
+  padding: 0 0.15rem;
+  background-color: color-mix(in oklch, var(--primary) 25%, transparent);
+  border-radius: var(--radius-sm);
+}
+
+.tiptap-editor ul[data-type="taskList"] {
+  padding-inline-start: 0.25rem;
+  list-style: none;
+}
+
+.tiptap-editor ul[data-type="taskList"] li {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+}
+
+.tiptap-editor ul[data-type="taskList"] li > label {
+  margin-top: 0.2rem;
+  user-select: none;
+}
+
+.tiptap-editor ul[data-type="taskList"] li > div {
+  flex: 1 1 auto;
+}
+
+.tiptap-editor ul[data-type="taskList"] input[type="checkbox"] {
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
+/* Tables — responsive wrapper + resizable columns. */
+.tiptap-editor .tableWrapper {
+  margin: 0.75rem 0;
+  overflow-x: auto;
+}
+
+.tiptap-editor table {
+  width: 100%;
+  margin: 0;
+  overflow: hidden;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.tiptap-editor table td,
+.tiptap-editor table th {
+  position: relative;
+  min-width: 3rem;
+  padding: 0.4rem 0.6rem;
+  vertical-align: top;
+  border: 1px solid var(--border);
+}
+
+.tiptap-editor table th {
+  font-weight: 600;
+  text-align: start;
+  background: var(--muted);
+}
+
+.tiptap-editor table .selectedCell::after {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  content: "";
+  background: color-mix(in oklch, var(--primary) 12%, transparent);
+}
+
+.tiptap-editor table .column-resize-handle {
+  position: absolute;
+  inset-inline-end: -2px;
+  top: 0;
+  bottom: -2px;
+  width: 4px;
+  cursor: col-resize;
+  background: var(--primary);
+}
+
+.tiptap-editor.resize-cursor {
+  cursor: col-resize;
+}

@@ -1,0 +1,82 @@
+packages:
+  - "."
+
+# Tiptap ships every ProseMirror package through `@tiptap/pm`, but the
+# ProseMirror packages also depend on each other with independent ranges. Left
+# alone, pnpm installs two copies of `prosemirror-model` (and friends), the
+# `instanceof` checks across the copies fail, and Tiptap warns that "wrapping
+# and splitting nodes will fail" — i.e. Enter, lists and blockquotes break in
+# the editor. One copy of each.
+overrides:
+  prosemirror-model: 1.25.11
+  prosemirror-view: 1.42.3
+  prosemirror-state: 1.4.4
+  prosemirror-transform: 1.12.1
+  prosemirror-commands: 1.7.2
+  prosemirror-changeset: 2.4.2
+  prosemirror-dropcursor: 1.8.3
+
+# Firebase transitive postinstall scripts. We use firebase/messaging only —
+# neither build step is needed, so they stay unexecuted rather than granting
+# install-time script execution for a dependency we barely touch.
+allowBuilds:
+  "@firebase/util": false
+  # msw's postinstall only copies mockServiceWorker.js into a public directory
+  # for BROWSER interception. The suite uses setupServer (node), which needs
+  # none of it.
+  msw: false
+  protobufjs: false
+
+minimumReleaseAgeExclude:
+  - react-hotkeys-hook@5.3.3
+  - ultracite@7.10.8
+  - "@base-ui/react@1.8.0"
+  - "@base-ui/utils@0.4.0"
+  - "@tiptap/core@3.31.3"
+  - "@tiptap/extension-blockquote@3.31.3"
+  - "@tiptap/extension-bold@3.31.3"
+  - "@tiptap/extension-bubble-menu@3.31.3"
+  - "@tiptap/extension-bullet-list@3.31.3"
+  - "@tiptap/extension-code-block@3.31.3"
+  - "@tiptap/extension-code@3.31.3"
+  - "@tiptap/extension-color@3.31.3"
+  - "@tiptap/extension-document@3.31.3"
+  - "@tiptap/extension-dropcursor@3.31.3"
+  - "@tiptap/extension-floating-menu@3.31.3"
+  - "@tiptap/extension-gapcursor@3.31.3"
+  - "@tiptap/extension-hard-break@3.31.3"
+  - "@tiptap/extension-heading@3.31.3"
+  - "@tiptap/extension-highlight@3.31.3"
+  - "@tiptap/extension-history@3.31.3"
+  - "@tiptap/extension-horizontal-rule@3.31.3"
+  - "@tiptap/extension-image@3.31.3"
+  - "@tiptap/extension-italic@3.31.3"
+  - "@tiptap/extension-link@3.31.3"
+  - "@tiptap/extension-list-item@3.31.3"
+  - "@tiptap/extension-list-keymap@3.31.3"
+  - "@tiptap/extension-list@3.31.3"
+  - "@tiptap/extension-ordered-list@3.31.3"
+  - "@tiptap/extension-paragraph@3.31.3"
+  - "@tiptap/extension-strike@3.31.3"
+  - "@tiptap/extension-subscript@3.31.3"
+  - "@tiptap/extension-superscript@3.31.3"
+  - "@tiptap/extension-table-cell@3.31.3"
+  - "@tiptap/extension-table-header@3.31.3"
+  - "@tiptap/extension-table-row@3.31.3"
+  - "@tiptap/extension-table@3.31.3"
+  - "@tiptap/extension-task-item@3.31.3"
+  - "@tiptap/extension-task-list@3.31.3"
+  - "@tiptap/extension-text-align@3.31.3"
+  - "@tiptap/extension-text-style@3.31.3"
+  - "@tiptap/extension-text@3.31.3"
+  - "@tiptap/extension-underline@3.31.3"
+  - "@tiptap/extensions@3.31.3"
+  - "@tiptap/pm@3.31.3"
+  - "@tiptap/react@3.31.3"
+  - "@tiptap/starter-kit@3.31.3"
+  - lucide-react@1.41.0
+  - "@types/node@26.6.2"
+
+onlyBuiltDependencies:
+  - "@tailwindcss/oxide"
+  - esbuild

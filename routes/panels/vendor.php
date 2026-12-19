@@ -1,0 +1,58 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Http\Controllers\Vendor\CustomerController;
+use App\Http\Controllers\Vendor\DashboardController;
+use App\Http\Controllers\Vendor\ReportController;
+use App\Http\Controllers\Vendor\RoleController;
+use App\Http\Controllers\Vendor\SettingsController;
+use App\Http\Controllers\Vendor\StaffController;
+use App\Http\Controllers\Vendor\SubscriptionController;
+use App\Http\Controllers\Vendor\TemplateController;
+use App\Http\Controllers\Vendor\TicketController;
+use Illuminate\Support\Facades\Route;
+
+/*
+ * The Vendor App: one service centre's workspace. Every query here runs inside
+ * that vendor's context (SetVendorContext + the BelongsToVendor scope), so a
+ * route-bound ticket, device or customer of another vendor is a 404.
+ */
+Route::prefix('vendor')
+    ->name('vendor.')
+    ->middleware(['auth', 'panel:vendor'])
+    ->group(function (): void {
+        // `vendor.dashboard` is a contract: ProjectPanel::Vendor->home() names it.
+        Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
+
+        // Ticketing: what each person may do comes from their vendor role.
+        Route::get('customers/lookup', [CustomerController::class, 'lookup'])->name('customers.lookup');
+        Route::get('customers', [CustomerController::class, 'index'])->name('customers.index');
+        Route::get('customers/{customer}', [CustomerController::class, 'show'])->name('customers.show');
+        Route::get('devices/{device}', [CustomerController::class, 'device'])->name('devices.show');
+        Route::get('devices/{device}/sticker', [CustomerController::class, 'sticker'])->name('devices.sticker');
+
+        Route::post('tickets/{ticket}/transition', [TicketController::class, 'transition'])->middleware('precognitive')->name('tickets.transition');
+        Route::post('tickets/{ticket}/assign', [TicketController::class, 'assign'])->name('tickets.assign');
+        Route::get('tickets/{ticket}/job-card', [TicketController::class, 'jobCard'])->name('tickets.job-card');
+        Route::post('tickets/{ticket}/notes', [TicketController::class, 'note'])->name('tickets.note');
+        Route::resource('tickets', TicketController::class)->only(['index', 'create', 'store', 'show'])->middleware('precognitive');
+
+        // Shop setup and billing are the Vendor Admin's business, not their staff's.
+        Route::middleware('can:manage.vendor-setup')->group(function (): void {
+            Route::get('reports', [ReportController::class, 'index'])->name('reports.index');
+            Route::get('reports/export', [ReportController::class, 'export'])->name('reports.export');
+
+            Route::get('subscription', [SubscriptionController::class, 'show'])->name('subscription');
+            Route::post('subscription/pay', [SubscriptionController::class, 'pay'])->name('subscription.pay');
+            Route::get('subscription/return', [SubscriptionController::class, 'paid'])->name('subscription.return');
+            Route::get('subscription/payments/{payment}/receipt', [SubscriptionController::class, 'receipt'])->name('subscription.receipt');
+
+            Route::get('settings/branding', [SettingsController::class, 'edit'])->name('settings.edit');
+            Route::put('settings/branding', [SettingsController::class, 'update'])->middleware('precognitive')->name('settings.update');
+
+            Route::resource('templates', TemplateController::class)->except(['show'])->middleware('precognitive');
+            Route::resource('roles', RoleController::class)->only(['index', 'store', 'update', 'destroy'])->middleware('precognitive');
+            Route::resource('staff', StaffController::class)->only(['index', 'store', 'update', 'destroy'])->parameters(['staff' => 'staff'])->middleware('precognitive');
+        });
+    });

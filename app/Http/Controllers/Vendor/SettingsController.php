@@ -1,0 +1,56 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Vendor;
+
+use App\Helpers\FileHelper;
+use App\Helpers\Toast;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Vendor\SettingsRequest;
+use App\Models\VendorSetting;
+use Illuminate\Http\RedirectResponse;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/** Shop branding and contact details (SRS FR-VN-2). */
+final class SettingsController extends Controller
+{
+    public function edit(): Response
+    {
+        $settings = VendorSetting::current();
+
+        return Inertia::render('vendor/settings/branding', [
+            'settings' => [
+                ...$settings->only(['display_name', 'logo', 'brand_color', 'phone', 'email', 'address', 'tax_number', 'ticket_terms']),
+                'logo_url' => $settings->logoUrl(),
+            ],
+        ]);
+    }
+
+    public function update(SettingsRequest $request): RedirectResponse
+    {
+        $settings = VendorSetting::current();
+        $data = $request->validated();
+
+        $logo = FileHelper::promoteToPublic($data['logo'] ?? null, 'vendor_logo', $request->user()->id);
+        if ($settings->logo !== null && $settings->logo !== $logo) {
+            FileHelper::delete($settings->logo);
+        }
+
+        $settings->update([
+            'display_name' => $data['display_name'] ?? null,
+            'logo' => $logo,
+            'brand_color' => $data['brand_color'],
+            'phone' => $data['phone'] ?? null,
+            'email' => $data['email'] ?? null,
+            'address' => $data['address'] ?? null,
+            'tax_number' => $data['tax_number'] ?? null,
+            'ticket_terms' => $data['ticket_terms'] ?? null,
+        ]);
+
+        Toast::success('Branding saved.');
+
+        return to_route('vendor.settings.edit');
+    }
+}

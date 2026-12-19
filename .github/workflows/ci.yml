@@ -1,0 +1,221 @@
+name: CI
+
+# Automatic runs are off while this account is on the free Actions plan. Run it
+# by hand from the Actions tab, or restore the push/pull_request triggers below.
+on:
+  workflow_dispatch:
+  # push:
+  #   branches: [main]
+  # pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    name: Frontend (types, lint, tests, build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm run types
+
+      - name: Lint
+        run: pnpm run check
+
+      - name: Unit tests
+        run: pnpm run test
+
+      - name: Build
+        run: pnpm run build
+
+      # The PHP suite renders Inertia pages through the Vite manifest, so the
+      # built assets have to travel to the backend job.
+      - name: Upload build
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: vite-build
+          path: public/build
+          retention-days: 1
+
+  backend:
+    name: Backend (${{ matrix.database.name }})
+    runs-on: ubuntu-latest
+    needs: frontend
+
+    # The suite runs against a real database rather than SQLite so CI exercises
+    # the same engines as production. Projects deploy on either, so both run;
+    # .ai/rules/database.md lists what differs between them.
+    strategy:
+      fail-fast: false
+      matrix:
+        database:
+          - name: MySQL 8.0
+            image: mysql:8.0
+            health: mysqladmin ping --silent
+          - name: MariaDB 11.8
+            image: mariadb:11.8
+            health: healthcheck.sh --connect --innodb_initialized
+
+    services:
+      database:
+        image: ${{ matrix.database.image }}
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+          MYSQL_DATABASE: laravel_foundation_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="${{ matrix.database.health }}" --health-interval=10s --health-timeout=5s --health-retries=10
+
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # v2
+        with:
+          php-version: "8.4"
+          extensions: mbstring, pdo_mysql, zip, gd, intl
+          coverage: none
+
+      - name: Cache Composer packages
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/composer/files
+          key: composer-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-
+
+      - name: Install dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Prepare environment
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+          php database/scripts/create-test-database.php
+
+      - name: Verify agent instructions
+        run: |
+          php artisan agents:verify
+          git diff --exit-code AGENTS.md CLAUDE.md
+
+      - name: Audit dependencies
+        run: composer audit --abandoned=report
+
+      - name: Download build
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: vite-build
+          path: public/build
+
+      - name: Check formatting
+        run: vendor/bin/pint --test
+
+      - name: Check Rector
+        run: vendor/bin/rector process --dry-run
+
+      # Level 6 with a baseline. The baseline is a debt ledger the number of
+      # which only goes down — see the header in phpstan-baseline.neon.
+      - name: Static analysis
+        run: vendor/bin/phpstan analyse --memory-limit=2G --no-progress
+
+      # CI runs on the LOCAL example env, so the production-gated rules here do
+      # not fire — this catches only the environment-independent hazards (a public
+      # default upload disk, a broken personal-data registry). The production
+      # rules are enforced by `composer setup:production` at deploy time and
+      # proven by tests/Feature/Privacy/PrivacyCheckTest.php.
+      - name: Check environment-independent data-protection hazards
+        run: php artisan privacy:check
+
+      # Browser tests are excluded by SUITE, not by group. This job never runs
+      # `pnpm install`, and the browser plugin throws at collection when
+      # node_modules is absent — before any group filter applies. They are a
+      # LOCAL gate: run `composer test:browser` before pushing UI changes.
+      #
+      # `--exclude-group=a,b` does NOT work: PHPUnit reads it as one group name
+      # called "a,b", matches nothing, and silently runs everything. Repeat the
+      # flag instead. `--testsuite` does take a comma-separated list.
+      - name: Tests
+        run: php artisan test --compact --testsuite=Arch,Unit,Feature
+
+  # What a user actually gets: this job runs `foundation:init` in its throwaway
+  # checkout, then holds the result to the same gates as the template. It
+  # replaces the old demo-excluded run, which only approximated it.
+  starter:
+    name: Starter (init, lint, types, tests, build)
+    runs-on: ubuntu-latest
+
+    services:
+      database:
+        image: mysql:8.0
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+          MYSQL_DATABASE: laravel_foundation_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping --silent" --health-interval=10s --health-timeout=5s --health-retries=10
+
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # v2
+        with:
+          php-version: "8.4"
+          extensions: mbstring, pdo_mysql, zip, gd, intl
+          coverage: none
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Cache Composer packages
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/composer/files
+          key: composer-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-
+
+      # Init needs a runnable checkout, so Composer comes first. Init then
+      # installs both package managers again, now without the demo.
+      - name: Install template dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Create the test database
+        run: php database/scripts/create-test-database.php
+
+      - name: Initialise the starter
+        run: php artisan foundation:init --name=acme/starter-check --no-git --no-db
+
+      # The PHP suite renders Inertia pages through the Vite manifest.
+      - name: Build
+        run: pnpm run build
+
+      - name: Lint
+        run: composer lint
+
+      - name: Tests
+        run: php artisan test --compact --testsuite=Arch,Unit,Feature
+
+      - name: Typecheck
+        run: pnpm run types
+
+      - name: Unit tests
+        run: pnpm run test

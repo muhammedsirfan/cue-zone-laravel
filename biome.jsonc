@@ -1,0 +1,146 @@
+{
+  "extends": ["ultracite/biome/core", "ultracite/biome/react"],
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "files": {
+    "includes": [
+      "resources/**/*.{js,jsx,ts,tsx,json,jsonc,css,graphql}",
+      "!**/generated/**/*",
+      "!resources/js/lib/permissions.ts",
+      "!boost.json",
+      "!docs/foundation/api/openapi.json",
+      "!vendor/**/*",
+      "!storage/**/*",
+      "!app/**/*",
+      "!test/**/*",
+      "!public/**/*"
+    ]
+  },
+  "markdown": {
+    "formatter": { "enabled": false }
+  },
+  "linter": {
+    "rules": {
+      "style": {
+        "noMagicNumbers": "off",
+        "useImportType": {
+          "level": "error",
+          "options": { "style": "auto" }
+        },
+        "useNamedCaptureGroup": "off",
+        "useConsistentTypeDefinitions": {
+          "level": "on",
+          "options": {
+            "style": "type"
+          }
+        },
+        "useFilenamingConvention": {
+          "level": "error",
+          "options": {
+            "filenameCases": ["kebab-case"],
+            "requireAscii": true
+          }
+        }
+      },
+      "complexity": {
+        "noUselessFragments": {
+          "level": "error",
+          "fix": "safe"
+        }
+      },
+      "suspicious": {
+        "noDoubleEquals": "info",
+        "noLeakedRender": "info",
+        "noUnnecessaryConditions": "info"
+      },
+      "performance": {
+        "noJsxPropsBind": "off"
+      },
+      "a11y": {
+        "noPositiveTabindex": "off",
+        "noNoninteractiveElementInteractions": "off",
+        "noSvgWithoutTitle": "off"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": [
+        "resources/js/components/shadcn/**",
+        "resources/js/components/vendor/**"
+      ],
+      "linter": {
+        "rules": {
+          "a11y": {
+            "noLabelWithoutControl": "off",
+            "noSvgWithoutTitle": "off",
+            "useFocusableInteractive": "off",
+            "useKeyWithClickEvents": "off",
+            "useSemanticElements": "off"
+          },
+          "complexity": {
+            "noExcessiveCognitiveComplexity": "off"
+          },
+          "correctness": {
+            "noComponentHookFactories": "off",
+            "noNestedComponentDefinitions": "off"
+          },
+          "performance": {
+            "noBarrelFile": "off",
+            "noNamespaceImport": "off"
+          },
+          "style": {
+            "noNestedTernary": "off",
+            "useDestructuring": "off"
+          },
+          "suspicious": {
+            "noArrayIndexKey": "off",
+            "noDocumentCookie": "off",
+            "noShadow": "off",
+            "noUnnecessaryConditions": "off",
+            "useIterableCallbackReturn": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["**/__tests__/**", "resources/js/test/**"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noComponentHookFactories": "off"
+          },
+          "performance": {
+            "noAwaitInLoops": "off",
+            "useTopLevelRegex": "off"
+          },
+          "style": {
+            "useThisInClassMethods": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["resources/**/*.css"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "useBaseline": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["resources/views/vendor/mail/**"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noUnknownProperty": "off"
+          },
+          "style": {
+            "noDescendingSpecificity": "off"
+          }
+        }
+      }
+    }
+  ]
+}

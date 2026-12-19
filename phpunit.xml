@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="tests/bootstrap.php"
+         colors="true"
+         cacheDirectory="storage/framework/cache/phpunit"
+>
+    <testsuites>
+        <testsuite name="Arch">
+            <directory>tests/Arch</directory>
+        </testsuite>
+        <testsuite name="Unit">
+            <directory>tests/Unit</directory>
+        </testsuite>
+        <testsuite name="Feature">
+            <directory>tests/Feature</directory>
+        </testsuite>
+        <!--
+            Browser tests drive a real Chromium through Playwright, so they need
+            built assets and a browser binary that CI has to install. They are
+            grouped `browser` and excluded from the default run for that reason —
+            see tests/Pest.php.
+        -->
+        <testsuite name="Browser">
+            <directory>tests/Browser</directory>
+        </testsuite>
+    </testsuites>
+    <source>
+        <include>
+            <directory>app</directory>
+        </include>
+    </source>
+    <!--
+        No <coverage> block on purpose. Declaring report outputs here makes the
+        whole run exit 1 with NO output on a machine without Xdebug or PCOV: the
+        same silent failure the memory_limit note below describes, and just as
+        hard to read. `composer test:coverage` asks for it per run instead, and
+        says so plainly when no driver is loaded.
+    -->
+    <php>
+        <!-- The suite outgrew PHP's 128M CLI default. An OOM here is silent:
+             the process exits 1 with NO output, which reads like a broken
+             runner rather than a failing build. -->
+        <ini name="memory_limit" value="1G"/>
+        <!--
+            APP_ENV is the only variable set here, and it has to be: Laravel picks
+            `.env.testing` over `.env` based on it, and PHPUnit sets it before the
+            app boots. Every other test setting lives in `.env.testing` so there is
+            one source of truth — values duplicated here would win over that file
+            and silently make it decorative (dotenv does not overwrite variables
+            that are already set).
+        -->
+        <env name="APP_ENV" value="testing"/>
+    </php>
+</phpunit>

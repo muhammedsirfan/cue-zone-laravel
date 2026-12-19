@@ -1,0 +1,31 @@
+; Install as /etc/php/8.4/fpm/pool.d/app.conf, replacing every "app" with the app user (the deploy
+; script's DEPLOY_USER) and /var/www/app with DEPLOY_PATH. The directory shared/tmp must exist.
+[app]
+user = app
+group = app
+listen = /run/php/php8.4-fpm-app.sock
+listen.owner = www-data
+listen.group = www-data
+listen.mode = 0660
+
+pm = dynamic
+pm.max_children = 6
+pm.start_servers = 2
+pm.min_spare_servers = 1
+pm.max_spare_servers = 3
+pm.max_requests = 500
+
+; 60M clears the 50 MB video ceiling in config/uploads.php.
+php_admin_value[memory_limit] = 512M
+php_admin_value[upload_max_filesize] = 60M
+php_admin_value[post_max_size] = 60M
+php_admin_value[max_execution_time] = 120
+
+; Limits stray file access to the app. The socket is owned by www-data for nginx, so any other
+; www-data process can still run code as this pool: give each app its own pool and user.
+php_admin_value[auto_prepend_file] =
+php_admin_value[auto_append_file] =
+php_admin_flag[allow_url_include] = off
+php_admin_value[open_basedir] = /var/www/app/:/usr/share/zoneinfo/
+php_admin_value[upload_tmp_dir] = /var/www/app/shared/tmp
+php_admin_value[sys_temp_dir] = /var/www/app/shared/tmp

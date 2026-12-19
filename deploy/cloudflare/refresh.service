@@ -1,0 +1,14 @@
+# Install as /etc/systemd/system/cloudflare-refresh.service, with refresh as /usr/local/sbin/cloudflare-refresh.
+[Unit]
+Description=Refresh the Cloudflare IP ranges trusted by nginx
+After=network-online.target nginx.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/cloudflare-refresh
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/etc/nginx
