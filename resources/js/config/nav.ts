@@ -8,6 +8,7 @@ import {
   Package,
   Palette,
   Percent,
+  PhoneCall,
   ShieldCheck,
   UserCog,
   Users,
@@ -21,6 +22,7 @@ import {
   subscription,
   dashboard as vendorDashboard,
 } from "@/generated/routes/vendor";
+import vendorCallbacks from "@/generated/routes/vendor/callbacks";
 import vendorCustomers from "@/generated/routes/vendor/customers";
 import vendorReports from "@/generated/routes/vendor/reports";
 import vendorRoles from "@/generated/routes/vendor/roles";
@@ -90,6 +92,14 @@ export const Configs: NavConfig = {
         icon: ClipboardList,
         permission: Entity.Tickets,
         title: "ui.nav.tickets",
+        vendorPermission: "tickets.view",
+      },
+      {
+        action: Action.Access,
+        href: vendorCallbacks.index(),
+        icon: PhoneCall,
+        permission: Entity.Tickets,
+        title: "ui.nav.callbacks",
         vendorPermission: "tickets.view",
       },
       {

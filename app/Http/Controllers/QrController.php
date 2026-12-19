@@ -6,6 +6,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\TicketStatus;
 use App\Enums\VendorPermission;
+use App\Models\CallbackRequest;
 use App\Models\ServiceDevice;
 use App\Models\Ticket;
 use App\Models\TicketEvent;
@@ -13,6 +14,7 @@ use App\Models\User;
 use App\Models\VendorSetting;
 use App\Support\Tenancy\VendorAccess;
 use App\Support\Tenancy\VendorContext;
+use App\Support\Tickets\TicketWorkflow;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -101,6 +103,46 @@ final class QrController extends Controller
         return to_route('qr.show', ['token' => $token, 'lang' => $request->query('lang')]);
     }
 
+    /** Approve or decline the estimate (SRS FR-TK-9), only after the phone check. */
+    public function decide(Request $request, string $token, string $number, VendorContext $context): RedirectResponse
+    {
+        $device = $this->device($token, $context);
+        abort_unless($this->isVerified($request, $token), 403);
+
+        $data = $request->validate([
+            'decision' => ['required', 'in:approved,rejected'],
+            'reason' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $context->run($device->vendor, function () use ($device, $number, $data, $request): void {
+            app()->setLocale($this->locale($request, $device));
+            TicketWorkflow::customerDecision($this->ticket($device, $number), $data['decision'] === 'approved', $data['reason'] ?? null);
+        });
+
+        return to_route('qr.show', ['token' => $token, 'lang' => $request->query('lang')]);
+    }
+
+    /** Ask the shop to ring back (SRS FR-AI-7), only after the phone check. */
+    public function callback(Request $request, string $token, string $number, VendorContext $context): RedirectResponse
+    {
+        $device = $this->device($token, $context);
+        abort_unless($this->isVerified($request, $token), 403);
+
+        $data = $request->validate(['note' => ['nullable', 'string', 'max:500']]);
+
+        $context->run($device->vendor, fn (): CallbackRequest => TicketWorkflow::requestCallback($this->ticket($device, $number), $data['note'] ?? null));
+
+        return to_route('qr.show', ['token' => $token, 'lang' => $request->query('lang')]);
+    }
+
+    private function ticket(ServiceDevice $device, string $number): Ticket
+    {
+        $ticket = $device->tickets()->where('number', $number)->first();
+        abort_unless($ticket instanceof Ticket, 404);
+
+        return $ticket;
+    }
+
     private function device(string $token, VendorContext $context): ServiceDevice
     {
         abort_unless(preg_match('/^[A-Za-z0-9]{40}$/', $token) === 1, 404);
@@ -164,7 +206,13 @@ final class QrController extends Controller
     {
         $currency = $device->vendor->currency;
 
-        return $device->tickets()->with(['events' => fn ($query) => $query->whereIn('type', ['status', 'reopened'])])->latest('id')->limit(10)->get()
+        return $device->tickets()
+            ->with([
+                'events' => fn ($query) => $query->whereIn('type', ['status', 'reopened']),
+                'publicNotes',
+            ])
+            ->withExists(['callbacks as callback_pending' => fn ($query) => $query->whereNull('handled_at')])
+            ->latest('id')->limit(10)->get()
             ->map(fn (Ticket $ticket): array => [
                 'number' => $ticket->number,
                 'status' => $ticket->status->value,
@@ -175,6 +223,16 @@ final class QrController extends Controller
                 'expected_delivery_on' => $ticket->expected_delivery_on?->toDateString(),
                 'estimate' => $ticket->status === TicketStatus::Diagnosed && $ticket->estimated_cost !== null ? "{$currency} {$ticket->estimated_cost}" : null,
                 'amount_due' => in_array($ticket->status, [TicketStatus::Ready, TicketStatus::Delivered], true) && $ticket->final_amount !== null ? "{$currency} {$ticket->final_amount}" : null,
+                'can_decide' => $ticket->awaitsCustomerDecision(),
+                'decision' => $ticket->decision,
+                'can_request_callback' => $ticket->isOpen(),
+                'callback_pending' => (bool) $ticket->getAttribute('callback_pending'),
+                // Only notes staff marked for the customer; internal notes never reach this page.
+                'notes' => $ticket->publicNotes->map(fn (TicketEvent $event): array => [
+                    'id' => $event->id,
+                    'note' => (string) $event->note,
+                    'at' => $event->created_at?->toIso8601String(),
+                ])->values()->all(),
                 'history' => $ticket->events->map(fn (TicketEvent $event): array => [
                     'status' => TicketStatus::from((string) $event->to_status)->customerLabel($locale),
                     'at' => $event->created_at?->toIso8601String(),

@@ -103,6 +103,8 @@ return new class extends Migration
             $table->string('from_status', 24)->nullable();
             $table->string('to_status', 24)->nullable();
             $table->string('note', 2000)->nullable();
+            // A note the customer may read on the QR status page (SRS FR-TK-6). Internal by default.
+            $table->boolean('is_public')->default(false);
             $table->json('data')->nullable();
             $table->timestamp('created_at')->nullable();
 

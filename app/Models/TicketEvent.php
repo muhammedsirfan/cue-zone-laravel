@@ -20,11 +20,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property ?string $from_status
  * @property ?string $to_status
  * @property ?string $note
+ * @property bool $is_public
  * @property array<string, mixed>|null $data
  * @property ?\Carbon\CarbonInterface $created_at
  * @property-read ?User $user
  */
-#[Fillable(['ticket_id', 'user_id', 'type', 'from_status', 'to_status', 'note', 'data'])]
+#[Fillable(['ticket_id', 'user_id', 'type', 'from_status', 'to_status', 'note', 'is_public', 'data'])]
 final class TicketEvent extends Model
 {
     use BelongsToVendor;
@@ -44,6 +45,6 @@ final class TicketEvent extends Model
      */
     protected function casts(): array
     {
-        return ['data' => 'array'];
+        return ['data' => 'array', 'is_public' => 'boolean'];
     }
 }

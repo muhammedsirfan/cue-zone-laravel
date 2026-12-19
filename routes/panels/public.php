@@ -10,3 +10,5 @@ use Illuminate\Support\Facades\Route;
  */
 Route::get('q/{token}', [QrController::class, 'show'])->middleware('throttle:60,1')->name('qr.show');
 Route::post('q/{token}', [QrController::class, 'verify'])->middleware('throttle:20,1')->name('qr.verify');
+Route::post('q/{token}/tickets/{number}/decision', [QrController::class, 'decide'])->middleware('throttle:10,1')->name('qr.decision');
+Route::post('q/{token}/tickets/{number}/callback', [QrController::class, 'callback'])->middleware('throttle:5,1')->name('qr.callback');

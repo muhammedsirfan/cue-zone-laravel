@@ -1,5 +1,6 @@
-import { Link } from "@inertiajs/react";
+import { Link, router } from "@inertiajs/react";
 import { QrImage } from "@/components/project/qr-image";
+import { Badge } from "@/components/shadcn/ui/badge";
 import { Button } from "@/components/shadcn/ui/button";
 import {
   Card,
@@ -7,6 +8,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/shadcn/ui/card";
+import { XFormCheckBox } from "@/components/x/form/components/x-form-checkbox";
 import { XFormConditional } from "@/components/x/form/components/x-form-conditional";
 import { XFormDatePicker } from "@/components/x/form/components/x-form-date-picker";
 import { XFormDropdown } from "@/components/x/form/components/x-form-dropdown";
@@ -15,6 +17,7 @@ import { XFormTextArea } from "@/components/x/form/components/x-form-text-area";
 import { XForm } from "@/components/x/form/x-form";
 import { useXFormSheet, XFormSheet } from "@/components/x/form/x-form-sheet";
 import { XPage } from "@/components/x/page/x-page";
+import { done as callbackDone } from "@/generated/routes/vendor/callbacks";
 import { show as showCustomer } from "@/generated/routes/vendor/customers";
 import { show as showDevice, sticker } from "@/generated/routes/vendor/devices";
 import {
@@ -65,13 +68,25 @@ type Event = {
   from: string | null;
   to: string | null;
   note: string | null;
+  is_public: boolean;
+  data: Record<string, string> | null;
   user: string | null;
+  at: string;
+};
+
+type Callback = {
+  uuid: string;
+  note: string | null;
+  open: boolean;
+  handled_by: string | null;
+  handled_at: string | null;
   at: string;
 };
 
 type Props = {
   ticket: Ticket;
   timeline: Event[];
+  callbacks: Callback[];
   nextStatuses: (Option & { needs_reason: boolean })[];
   can: { assign: boolean; note: boolean };
   staff: Option[];
@@ -112,12 +127,28 @@ function describe(event: Event): string {
     return `${event.from} → ${event.to}`;
   }
 
-  return event.type === "assigned" ? "Assignment changed" : "Note";
+  const labels: Record<string, string> = {
+    assigned: "Assignment changed",
+    callback_done: "Call back done",
+    callback_requested: "Customer asked for a call back",
+    customer_decision:
+      event.data?.decision === "approved"
+        ? "Customer approved the estimate"
+        : "Customer declined the estimate",
+  };
+
+  return labels[event.type] ?? "Note";
 }
+
+const decisionLabels: Record<string, string> = {
+  approved: "Approved",
+  rejected: "Declined",
+};
 
 export default function ShowTicket({
   ticket,
   timeline,
+  callbacks,
   nextStatuses,
   can,
   staff,
@@ -230,7 +261,12 @@ export default function ShowTicket({
                     label: "Estimated cost",
                     value: money(ticket.estimated_cost, ticket.currency),
                   },
-                  { label: "Customer decision", value: ticket.decision ?? "" },
+                  {
+                    label: "Customer decision",
+                    value: ticket.decision
+                      ? (decisionLabels[ticket.decision] ?? ticket.decision)
+                      : "",
+                  },
                   {
                     label: "Final amount",
                     value: money(ticket.final_amount, ticket.currency),
@@ -257,7 +293,12 @@ export default function ShowTicket({
               <ol className="flex flex-col gap-3 border-s ps-4">
                 {timeline.map((event) => (
                   <li key={event.id}>
-                    <p className="text-sm font-medium">{describe(event)}</p>
+                    <p className="flex items-center gap-2 text-sm font-medium">
+                      {describe(event)}
+                      {event.is_public && (
+                        <Badge variant="secondary">Shown to customer</Badge>
+                      )}
+                    </p>
                     {event.note && (
                       <p className="text-sm whitespace-pre-line">
                         {event.note}
@@ -272,18 +313,23 @@ export default function ShowTicket({
               </ol>
               {can.note && (
                 <div className="mt-4">
-                  <XForm<{ note: string }>
+                  <XForm<{ note: string; is_public: boolean }>
                     action={note.url(ticket.uuid)}
                     card={false}
-                    defaultValues={{ note: "" }}
+                    defaultValues={{ is_public: false, note: "" }}
                     method="post"
                     submitLabel="Add note"
                   >
                     <XFormTextArea
-                      label="Internal note"
+                      label="Note"
                       name="note"
                       required
                       wrapperClassName="col-span-full"
+                    />
+                    <XFormCheckBox
+                      description="It appears on the customer's QR status page. Leave it off for internal notes."
+                      label="Show to customer"
+                      name="is_public"
                     />
                   </XForm>
                 </div>
@@ -293,6 +339,45 @@ export default function ShowTicket({
         </div>
 
         <div className="flex flex-col gap-4">
+          {callbacks.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Call-back requests</CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-3 text-sm">
+                {callbacks.map((callback) => (
+                  <div className="flex flex-col gap-1" key={callback.uuid}>
+                    <p className="font-medium">
+                      {callback.open ? "Waiting for a call" : "Called back"}
+                    </p>
+                    {callback.note && (
+                      <p className="whitespace-pre-line">{callback.note}</p>
+                    )}
+                    <p className="text-muted-foreground text-xs">
+                      Asked {formatDateTime(callback.at)}
+                      {callback.handled_at
+                        ? ` · done ${formatDateTime(callback.handled_at)}${callback.handled_by ? ` by ${callback.handled_by}` : ""}`
+                        : ""}
+                    </p>
+                    {callback.open && can.note && (
+                      <Button
+                        className="self-start"
+                        onClick={() =>
+                          router.post(callbackDone.url(callback.uuid), {}, {
+                            preserveScroll: true,
+                          })
+                        }
+                        size="sm"
+                        variant="outline"
+                      >
+                        Mark called back
+                      </Button>
+                    )}
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )}
           <Card>
             <CardHeader>
               <CardTitle>Customer</CardTitle>

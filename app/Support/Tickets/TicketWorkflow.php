@@ -6,6 +6,7 @@ namespace App\Support\Tickets;
 
 use App\Enums\TicketStatus;
 use App\Enums\VendorPermission;
+use App\Models\CallbackRequest;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Support\Tenancy\VendorAccess;
@@ -119,11 +120,84 @@ final class TicketWorkflow
         }
     }
 
-    public static function note(Ticket $ticket, string $note, User $user): void
+    public static function note(Ticket $ticket, string $note, User $user, bool $public = false): void
     {
         VendorAccess::authorize($user, VendorPermission::TicketsUpdate, $ticket);
 
-        $ticket->events()->create(['user_id' => $user->id, 'type' => 'note', 'note' => $note]);
+        $ticket->events()->create(['user_id' => $user->id, 'type' => 'note', 'note' => $note, 'is_public' => $public]);
+    }
+
+    /**
+     * The customer answers the estimate from the status page (SRS FR-TK-9). It
+     * records the decision only; staff still move the ticket, so a tap never
+     * starts paid work on its own.
+     */
+    public static function customerDecision(Ticket $ticket, bool $approved, ?string $reason): void
+    {
+        if (! $ticket->awaitsCustomerDecision()) {
+            throw ValidationException::withMessages(['decision' => trans('tickets.status_page.decision_closed')]);
+        }
+
+        $decision = $approved ? 'approved' : 'rejected';
+
+        DB::transaction(function () use ($ticket, $decision, $reason): void {
+            $ticket->update(['decision' => $decision]);
+            $ticket->events()->create([
+                'type' => 'customer_decision',
+                'note' => blank($reason) ? null : $reason,
+                'data' => ['decision' => $decision, 'estimated_cost' => $ticket->estimated_cost],
+            ]);
+        });
+
+        TicketNotifier::customerActed(
+            $ticket,
+            $approved ? "Customer approved the estimate on {$ticket->number}" : "Customer declined the estimate on {$ticket->number}",
+            $approved
+                ? "The customer approved {$ticket->estimated_cost} on the status page. Move the ticket to In repair when work starts."
+                : 'The customer declined the estimate on the status page.'.(blank($reason) ? '' : " Reason: {$reason}"),
+        );
+    }
+
+    /**
+     * One open request per ticket: asking twice while staff have not rung back
+     * yet returns the request already waiting.
+     */
+    public static function requestCallback(Ticket $ticket, ?string $note, string $source = 'status_page'): CallbackRequest
+    {
+        $open = $ticket->callbacks()->open()->first();
+
+        if ($open instanceof CallbackRequest) {
+            return $open;
+        }
+
+        $callback = DB::transaction(function () use ($ticket, $note, $source): CallbackRequest {
+            $callback = $ticket->callbacks()->create(['source' => $source, 'note' => blank($note) ? null : $note]);
+            $ticket->events()->create(['type' => 'callback_requested', 'note' => $callback->note, 'data' => ['source' => $source]]);
+
+            return $callback;
+        });
+
+        TicketNotifier::customerActed(
+            $ticket,
+            "Call back requested on {$ticket->number}",
+            'The customer asked to be called back.'.($callback->note === null ? '' : " Message: {$callback->note}"),
+        );
+
+        return $callback;
+    }
+
+    public static function handleCallback(CallbackRequest $callback, User $user, ?string $note): void
+    {
+        VendorAccess::authorize($user, VendorPermission::TicketsUpdate, $callback->ticket);
+
+        if (! $callback->isOpen()) {
+            return;
+        }
+
+        DB::transaction(function () use ($callback, $user, $note): void {
+            $callback->update(['handled_at' => now(), 'handled_by' => $user->id]);
+            $callback->ticket->events()->create(['user_id' => $user->id, 'type' => 'callback_done', 'note' => blank($note) ? null : $note]);
+        });
     }
 
     /**

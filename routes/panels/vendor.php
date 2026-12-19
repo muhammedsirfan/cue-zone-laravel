@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Vendor\CallbackController;
 use App\Http\Controllers\Vendor\CustomerController;
 use App\Http\Controllers\Vendor\DashboardController;
 use App\Http\Controllers\Vendor\ReportController;
@@ -31,6 +32,9 @@ Route::prefix('vendor')
         Route::get('customers/{customer}', [CustomerController::class, 'show'])->name('customers.show');
         Route::get('devices/{device}', [CustomerController::class, 'device'])->name('devices.show');
         Route::get('devices/{device}/sticker', [CustomerController::class, 'sticker'])->name('devices.sticker');
+
+        Route::get('callbacks', [CallbackController::class, 'index'])->name('callbacks.index');
+        Route::post('callbacks/{callback}/done', [CallbackController::class, 'done'])->name('callbacks.done');
 
         Route::post('tickets/{ticket}/transition', [TicketController::class, 'transition'])->middleware('precognitive')->name('tickets.transition');
         Route::post('tickets/{ticket}/assign', [TicketController::class, 'assign'])->name('tickets.assign');

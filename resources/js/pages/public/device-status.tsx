@@ -3,7 +3,8 @@ import { Button } from "@/components/shadcn/ui/button";
 import { Card, CardContent } from "@/components/shadcn/ui/card";
 import { Field, FieldError, FieldLabel } from "@/components/shadcn/ui/field";
 import { Input } from "@/components/shadcn/ui/input";
-import { show, verify } from "@/generated/routes/qr";
+import { Textarea } from "@/components/shadcn/ui/textarea";
+import { callback, decision, show, verify } from "@/generated/routes/qr";
 import { formatDate, formatDateTime } from "@/lib/datetime";
 import { TicketStatusBadge } from "../vendor/tickets/_components/ticket-status-badge";
 
@@ -17,6 +18,11 @@ type Visit = {
   expected_delivery_on: string | null;
   estimate: string | null;
   amount_due: string | null;
+  can_decide: boolean;
+  decision: string | null;
+  can_request_callback: boolean;
+  callback_pending: boolean;
+  notes: { id: number; note: string; at: string }[];
   history: { status: string; at: string }[];
 };
 
@@ -48,7 +54,133 @@ function Fact({ label, value }: { label: string; value: string | null }) {
   );
 }
 
-function VisitCard({ visit, copy }: { visit: Visit; copy: Props["copy"] }) {
+type Actions = { token: string; locale: Props["locale"] };
+
+function DecisionForm({
+  visit,
+  copy,
+  token,
+  locale,
+}: { visit: Visit; copy: Props["copy"] } & Actions) {
+  if (visit.decision === "approved" || visit.decision === "rejected") {
+    return (
+      <p className="bg-muted rounded-md p-3 text-sm">{copy[visit.decision]}</p>
+    );
+  }
+
+  if (!visit.can_decide) {
+    return null;
+  }
+
+  return (
+    <Form
+      {...decision.form(
+        { number: visit.number, token },
+        { query: { lang: locale } }
+      )}
+      className="flex flex-col gap-3 border-t pt-3"
+    >
+      {({ processing, errors }) => (
+        <>
+          <p className="font-medium text-sm">{copy.decision_title}</p>
+          <Field data-invalid={errors.reason ? true : undefined}>
+            <FieldLabel htmlFor={`reason-${visit.number}`}>
+              {copy.decline_reason}
+            </FieldLabel>
+            <Textarea
+              id={`reason-${visit.number}`}
+              maxLength={500}
+              name="reason"
+              rows={2}
+            />
+            <FieldError>{errors.reason ?? errors.decision}</FieldError>
+          </Field>
+          <div className="flex gap-2">
+            <Button
+              disabled={processing}
+              name="decision"
+              type="submit"
+              value="approved"
+            >
+              {copy.approve}
+            </Button>
+            <Button
+              disabled={processing}
+              name="decision"
+              type="submit"
+              value="rejected"
+              variant="outline"
+            >
+              {copy.decline}
+            </Button>
+          </div>
+        </>
+      )}
+    </Form>
+  );
+}
+
+function CallbackForm({
+  visit,
+  copy,
+  token,
+  locale,
+}: { visit: Visit; copy: Props["copy"] } & Actions) {
+  if (visit.callback_pending) {
+    return (
+      <p className="bg-muted rounded-md p-3 text-sm">
+        {copy.callback_pending}
+      </p>
+    );
+  }
+
+  if (!visit.can_request_callback) {
+    return null;
+  }
+
+  return (
+    <Form
+      {...callback.form(
+        { number: visit.number, token },
+        { query: { lang: locale } }
+      )}
+      className="flex flex-col gap-3 border-t pt-3"
+    >
+      {({ processing, errors }) => (
+        <>
+          <p className="font-medium text-sm">{copy.callback_title}</p>
+          <Field data-invalid={errors.note ? true : undefined}>
+            <FieldLabel htmlFor={`note-${visit.number}`}>
+              {copy.callback_note}
+            </FieldLabel>
+            <Textarea
+              id={`note-${visit.number}`}
+              maxLength={500}
+              name="note"
+              rows={2}
+            />
+            <FieldError>{errors.note}</FieldError>
+          </Field>
+          <Button
+            className="self-start"
+            disabled={processing}
+            type="submit"
+            variant="outline"
+          >
+            {copy.callback_submit}
+          </Button>
+        </>
+      )}
+    </Form>
+  );
+}
+
+function VisitCard({
+  visit,
+  copy,
+  token,
+  locale,
+}: { visit: Visit; copy: Props["copy"] } & Actions) {
   return (
     <Card>
       <CardContent className="flex flex-col gap-3 p-4">
@@ -70,6 +202,20 @@ function VisitCard({ visit, copy }: { visit: Visit; copy: Props["copy"] }) {
         />
         <Fact label={copy.estimate} value={visit.estimate} />
         <Fact label={copy.amount_due} value={visit.amount_due} />
+        <DecisionForm copy={copy} locale={locale} token={token} visit={visit} />
+        {visit.notes.length > 0 && (
+          <div className="flex flex-col gap-2 border-t pt-3">
+            <p className="text-muted-foreground text-xs">{copy.notes}</p>
+            {visit.notes.map((entry) => (
+              <div key={entry.id}>
+                <p className="text-sm whitespace-pre-line">{entry.note}</p>
+                <p className="text-muted-foreground text-xs">
+                  {formatDateTime(entry.at)}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
         {visit.history.length > 0 && (
           <div className="flex flex-col gap-1 border-t pt-3">
             <p className="text-muted-foreground text-xs">{copy.history}</p>
@@ -85,6 +231,7 @@ function VisitCard({ visit, copy }: { visit: Visit; copy: Props["copy"] }) {
             </ol>
           </div>
         )}
+        <CallbackForm copy={copy} locale={locale} token={token} visit={visit} />
       </CardContent>
     </Card>
   );
@@ -143,7 +290,13 @@ export default function DeviceStatus({
         {verified &&
           visits.length > 0 &&
           visits.map((visit) => (
-            <VisitCard copy={copy} key={visit.number} visit={visit} />
+            <VisitCard
+              copy={copy}
+              key={visit.number}
+              locale={locale}
+              token={token}
+              visit={visit}
+            />
           ))}
         {verified && visits.length === 0 && (
           <p className="text-muted-foreground text-sm">{copy.no_visits}</p>

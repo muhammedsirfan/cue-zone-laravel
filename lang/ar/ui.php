@@ -287,6 +287,7 @@ return [
         'plans' => 'الخطط',
         'offers' => 'العروض',
         'industries' => 'القطاعات',
+        'callbacks' => 'معاودة الاتصال',
         'tickets' => 'التذاكر',
         'customers' => 'العملاء',
         'shop_setup' => 'إعداد المتجر',

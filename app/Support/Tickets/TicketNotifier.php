@@ -63,6 +63,16 @@ final class TicketNotifier
         }
     }
 
+    /** Something the customer did on the status page, for the assignee and the Vendor Admins. */
+    public static function customerActed(Ticket $ticket, string $title, string $body): void
+    {
+        $recipients = self::staffFor($ticket);
+
+        if ($recipients->isNotEmpty()) {
+            Notification::send($recipients, new TicketActivity(self::snapshot($ticket, 'Customer', $title, $body), important: true));
+        }
+    }
+
     /**
      * The assignee and every active Vendor Admin of the ticket's shop.
      *
@@ -116,7 +126,7 @@ final class TicketNotifier
     /**
      * @return array{uuid: string, number: string, device: string, shop: string, actor: string, title: string, body: string}
      */
-    private static function snapshot(Ticket $ticket, User $actor, string $title, string $body): array
+    private static function snapshot(Ticket $ticket, User|string $actor, string $title, string $body): array
     {
         $ticket->loadMissing(['device', 'vendor']);
 
@@ -125,7 +135,7 @@ final class TicketNotifier
             'number' => $ticket->number,
             'device' => "{$ticket->device->code} · {$ticket->device->label}",
             'shop' => VendorSetting::current()->display_name ?: $ticket->vendor->name,
-            'actor' => $actor->name,
+            'actor' => $actor instanceof User ? $actor->name : $actor,
             'title' => $title,
             'body' => $body,
         ];

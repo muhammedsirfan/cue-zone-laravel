@@ -11,6 +11,7 @@ use App\Helpers\Toast;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Vendor\StoreTicketRequest;
 use App\Http\Requests\Vendor\TransitionRequest;
+use App\Models\CallbackRequest;
 use App\Models\ServiceDevice;
 use App\Models\ServiceTemplate;
 use App\Models\TemplateField;
@@ -116,7 +117,7 @@ final class TicketController extends Controller
         $user = $request->user();
         VendorAccess::authorize($user, VendorPermission::TicketsView, $ticket);
 
-        $ticket->load(['customer', 'device', 'template.fields', 'assignee', 'creator', 'events.user']);
+        $ticket->load(['customer', 'device', 'template.fields', 'assignee', 'creator', 'events.user', 'callbacks.handler']);
 
         return Inertia::render('vendor/tickets/show', [
             'ticket' => [
@@ -153,9 +154,18 @@ final class TicketController extends Controller
                 'from' => $event->from_status ? TicketStatus::from($event->from_status)->label() : null,
                 'to' => $event->to_status ? TicketStatus::from($event->to_status)->label() : null,
                 'note' => $event->note,
+                'is_public' => $event->is_public,
                 'data' => $event->data,
                 'user' => $event->user?->name,
                 'at' => $event->created_at?->toIso8601String(),
+            ]),
+            'callbacks' => $ticket->callbacks->map(fn (CallbackRequest $callback): array => [
+                'uuid' => $callback->uuid,
+                'note' => $callback->note,
+                'open' => $callback->isOpen(),
+                'handled_by' => $callback->handler?->name,
+                'handled_at' => $callback->handled_at?->toIso8601String(),
+                'at' => $callback->created_at?->toIso8601String(),
             ]),
             'nextStatuses' => $this->statusOptions($ticket, TicketWorkflow::nextFor($ticket, $user)),
             'can' => [
@@ -235,9 +245,9 @@ final class TicketController extends Controller
     public function note(Request $request, Ticket $ticket): RedirectResponse
     {
         VendorAccess::authorize($request->user(), VendorPermission::TicketsUpdate, $ticket);
-        $data = $request->validate(['note' => ['required', 'string', 'max:2000']]);
+        $data = $request->validate(['note' => ['required', 'string', 'max:2000'], 'is_public' => ['sometimes', 'boolean']]);
 
-        TicketWorkflow::note($ticket, $data['note'], $request->user());
+        TicketWorkflow::note($ticket, $data['note'], $request->user(), (bool) ($data['is_public'] ?? false));
 
         return back();
     }

@@ -101,6 +101,30 @@ final class Ticket extends Model implements AuditableContract
         return $this->hasMany(TicketEvent::class)->orderByDesc('id');
     }
 
+    /**
+     * Notes staff chose to show the customer, oldest first.
+     *
+     * @return HasMany<TicketEvent, $this>
+     */
+    public function publicNotes(): HasMany
+    {
+        return $this->hasMany(TicketEvent::class)->where('type', 'note')->where('is_public', true)->orderBy('id');
+    }
+
+    /**
+     * @return HasMany<CallbackRequest, $this>
+     */
+    public function callbacks(): HasMany
+    {
+        return $this->hasMany(CallbackRequest::class)->latest('id');
+    }
+
+    /** The customer may approve or decline while the estimate is waiting on them. */
+    public function awaitsCustomerDecision(): bool
+    {
+        return $this->status === TicketStatus::Diagnosed && $this->estimated_cost !== null && $this->decision === null;
+    }
+
     public function isOpen(): bool
     {
         return ! $this->status->isClosed();

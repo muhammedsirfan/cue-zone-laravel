@@ -287,6 +287,7 @@ return [
         'plans' => 'Plans',
         'offers' => 'Offers',
         'industries' => 'Industries',
+        'callbacks' => 'Call-backs',
         'tickets' => 'Tickets',
         'customers' => 'Customers',
         'shop_setup' => 'Shop setup',
