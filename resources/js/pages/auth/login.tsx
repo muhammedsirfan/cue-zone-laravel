@@ -13,6 +13,7 @@ import { request as passwordRequest } from "@/generated/routes/password";
 import { useT } from "@/lib/i18n";
 
 type LoginProps = {
+  shop?: { name: string; logo: string | null };
   canResetPassword?: boolean;
   status?: string;
   captcha?: { driver: string; site_key: string | null; action: string } | null;
@@ -20,6 +21,7 @@ type LoginProps = {
 };
 
 export default function Login({
+  shop,
   canResetPassword,
   status,
   captcha,
@@ -31,7 +33,14 @@ export default function Login({
 
   return (
     <>
-      <Head title="Log in" />
+      <Head title={shop ? `Sign in to ${shop.name}` : "Log in"} />
+      {shop && (
+        <header className="mb-6 text-center">
+          {shop.logo && <img src={shop.logo} alt="" className="mx-auto mb-3 h-14 object-contain" />}
+          <h1 className="text-xl font-semibold">{shop.name}</h1>
+          <p className="text-sm text-muted-foreground">Staff sign-in</p>
+        </header>
+      )}
 
       <Form
         {...AuthenticatedSessionController.store.form()}

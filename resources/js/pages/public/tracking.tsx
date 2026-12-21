@@ -33,10 +33,14 @@ type TicketView = {
 };
 
 type Props = {
+  assistantUrl: string | null;
+  chatUrl: string | null;
   token: string;
   locale: "en" | "ar";
   copy: Record<string, string>;
   shop: {
+    color: string;
+    website: string | null;
     name: string;
     phone: string | null;
     address: string | null;
@@ -182,6 +186,8 @@ function CallbackForm({
 }
 
 export default function Tracking({
+  assistantUrl,
+  chatUrl,
   token,
   locale,
   copy,
@@ -199,6 +205,8 @@ export default function Tracking({
     >
       <Head title={`${copy.title} · ${ticket.number}`} />
       <main className="flex w-full max-w-md flex-col gap-4">
+        {assistantUrl && <a className="rounded-lg border p-3 text-center font-medium" href={assistantUrl}>{locale === "ar" ? "المساعد الذكي" : "AI assistant"}</a>}
+        {chatUrl && <a className="rounded-lg border p-3 text-center font-medium" href={chatUrl}>{locale === "ar" ? "مراسلة المتجر" : "Message the shop"}</a>}
         <header className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             {shop.logo && (
@@ -211,7 +219,8 @@ export default function Tracking({
               />
             )}
             <div>
-              <h1 className="font-semibold">{shop.name}</h1>
+              <h1 className="font-semibold" style={{ color: shop.color }}>{shop.name}</h1>
+              {shop.website && <a href={shop.website} rel="noreferrer" className="text-sm underline">{shop.website}</a>}
               <p className="text-muted-foreground text-sm">{copy.title}</p>
             </div>
           </div>

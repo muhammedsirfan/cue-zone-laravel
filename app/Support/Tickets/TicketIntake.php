@@ -53,6 +53,7 @@ final class TicketIntake
                 $ticket->items()->create([...TicketItems::columns($item), 'position' => $index + 1, 'created_by' => $user->id]);
             }
 
+            $ticket->intake_signature = $data['intake_signature'] ?? null;
             TicketItems::syncMirror($ticket);
             $ticket->save();
 
@@ -68,9 +69,10 @@ final class TicketIntake
                 $ticket->events()->create(['user_id' => $user->id, 'type' => 'note', 'note' => $data['intake_note'], 'is_public' => false]);
             }
 
-            return $ticket;
+            return $ticket->refresh();
         });
 
+        TicketNotifier::emailLink($ticket);
         if ($ticket->assigned_to !== null && ($assignee = User::query()->find($ticket->assigned_to)) instanceof User) {
             TicketNotifier::assigned($ticket, $assignee, $user);
         }

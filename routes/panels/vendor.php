@@ -11,6 +11,9 @@ use App\Http\Controllers\Vendor\ServiceTypeController;
 use App\Http\Controllers\Vendor\SettingsController;
 use App\Http\Controllers\Vendor\StaffController;
 use App\Http\Controllers\Vendor\SubscriptionController;
+use App\Http\Controllers\Vendor\CustomerInvoiceController;
+use App\Http\Controllers\BookingController;
+use App\Http\Controllers\Vendor\WorkspaceController;
 use App\Http\Controllers\Vendor\TicketController;
 use App\Http\Controllers\Vendor\TicketPhotoController;
 use Illuminate\Support\Facades\Route;
@@ -33,9 +36,15 @@ Route::prefix('vendor')
         Route::get('customers/{customer}', [CustomerController::class, 'show'])->name('customers.show');
         Route::put('customers/{customer}', [CustomerController::class, 'update'])->middleware('precognitive')->name('customers.update');
 
+        Route::get('scan', [\App\Http\Controllers\EntryController::class, 'scan'])->name('scan');
+        Route::post('scan', [\App\Http\Controllers\EntryController::class, 'scan'])->middleware('throttle:30,1')->name('scan.resolve');
+        Route::get('bookings', [BookingController::class, 'index'])->name('bookings.index');
+        Route::post('bookings/{booking}/dismiss', [BookingController::class, 'dismiss'])->name('bookings.dismiss');
         Route::get('callbacks', [CallbackController::class, 'index'])->name('callbacks.index');
         Route::post('callbacks/{callback}/done', [CallbackController::class, 'done'])->name('callbacks.done');
 
+        Route::match(['get', 'post'], 'tickets/{ticket}/chat', [\App\Http\Controllers\TicketMessageController::class, 'staff'])
+            ->middleware('throttle:60,1')->name('tickets.chat');
         Route::get('tickets/board', [TicketController::class, 'board'])->name('tickets.board');
         // Every route an XForm posts to needs `precognitive`, or validating as the
         // user types runs the action and saves it.
@@ -45,6 +54,16 @@ Route::prefix('vendor')
         Route::post('tickets/{ticket}/hold', [TicketController::class, 'hold'])->middleware('precognitive')->name('tickets.hold');
         Route::delete('tickets/{ticket}/hold', [TicketController::class, 'release'])->name('tickets.release');
         Route::post('tickets/{ticket}/assign', [TicketController::class, 'assign'])->middleware('precognitive')->name('tickets.assign');
+        Route::prefix('tickets/{ticket}/invoices')->name('tickets.invoices.')->controller(CustomerInvoiceController::class)->group(function (): void {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->name('store');
+            Route::put('settings', 'settings')->name('settings');
+            Route::get('{id}', 'show')->whereNumber('id')->name('show');
+            Route::post('{id}/cancel', 'cancel')->whereNumber('id')->name('cancel');
+        });
+        Route::post('tickets/{ticket}/notes/{id}/correct', [TicketController::class, 'correct'])->whereNumber('id')->name('tickets.correct');
+        Route::post('tickets/{ticket}/resend', [TicketController::class, 'resend'])->middleware('throttle:3,1')->name('tickets.resend');
+        Route::post('tickets/{ticket}/links', [TicketController::class, 'links'])->name('tickets.links');
         Route::get('tickets/{ticket}/receipt', [TicketController::class, 'receipt'])->name('tickets.receipt');
         Route::get('tickets/{ticket}/label', [TicketController::class, 'label'])->name('tickets.label');
         Route::post('tickets/{ticket}/items', [TicketController::class, 'storeItem'])->middleware('precognitive')->name('tickets.items.store');
@@ -67,6 +86,15 @@ Route::prefix('vendor')
             Route::get('subscription/return', [SubscriptionController::class, 'paid'])->name('subscription.return');
             Route::get('subscription/payments/{payment}/receipt', [SubscriptionController::class, 'receipt'])->name('subscription.receipt');
 
+            Route::controller(\App\Http\Controllers\Vendor\VoiceController::class)->group(function (): void {
+                Route::get('voice', 'index')->name('voice');
+                Route::put('voice', 'update')->name('voice.update');
+                Route::post('voice/keys', 'issue')->middleware('throttle:5,1')->name('voice.issue');
+                Route::delete('voice/keys/{id}', 'revoke')->whereNumber('id')->name('voice.revoke');
+            });
+            Route::get('welcome', [WorkspaceController::class, 'show'])->name('welcome');
+            Route::put('settings/workflow', [WorkspaceController::class, 'update'])->name('workflow.update');
+            Route::get('audit', [WorkspaceController::class, 'audit'])->name('audit');
             Route::get('settings/branding', [SettingsController::class, 'edit'])->name('settings.edit');
             Route::put('settings/branding', [SettingsController::class, 'update'])->middleware('precognitive')->name('settings.update');
 

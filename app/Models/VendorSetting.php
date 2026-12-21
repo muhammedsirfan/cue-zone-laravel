@@ -33,9 +33,23 @@ final class VendorSetting extends Model implements AuditableContract
 {
     use Auditable, BelongsToVendor;
 
+    protected function casts(): array
+    {
+        return [
+            'step_names' => 'array',
+            'voice_enabled' => 'boolean',
+            'voice_languages' => 'array',
+            'label_sizes' => 'array',
+            'bookings_enabled' => 'boolean',
+            'chat_enabled' => 'boolean',
+        ];
+    }
+
     public static function current(): self
     {
-        return self::query()->firstOrCreate([]);
+        $settings = self::query()->firstOrCreate([]);
+
+        return $settings->wasRecentlyCreated ? $settings->refresh() : $settings;
     }
 
     public function logoUrl(): ?string

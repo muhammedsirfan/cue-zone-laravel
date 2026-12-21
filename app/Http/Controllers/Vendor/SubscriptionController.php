@@ -39,6 +39,18 @@ final class SubscriptionController extends Controller
             'payments' => $vendor->payments()->latest('paid_on')->latest('id')->get()
                 ->map(fn (SubscriptionPayment $payment): array => BillingPresenter::payment($payment)),
             'usage' => BillingPresenter::usage(),
+            'consumption' => \App\Support\Billing\UsageSummary::forVendor($vendor),
+            'plans' => \App\Models\Plan::query()->where('status', 1)
+                ->where('currency', $vendor->subscription?->currency ?? $vendor->currency)
+                ->orderBy('monthly_price')->get()->map(fn ($plan) => [
+                    'uuid' => $plan->uuid,
+                    'name' => $plan->name,
+                    'current' => $vendor->subscription?->plan_id === $plan->id,
+                    'price' => $plan->currency.' '.($plan->staff_bands[0]['price'] ?? $plan->monthly_price),
+                    'limit' => $plan->max_users,
+                    'features' => collect(\App\Enums\PlanFeature::cases())->filter(fn ($feature) => $plan->hasFeature($feature))
+                        ->map(fn ($feature) => $feature->label())->values(),
+                ]),
             'howToPay' => config('project.billing.how_to_pay'),
             'canPayOnline' => $gateway->enabled() && $vendor->subscription !== null,
         ]);

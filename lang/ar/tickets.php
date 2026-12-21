@@ -42,6 +42,7 @@ return [
         'language' => 'English',
     ],
     'message' => [
+        'tracking_link' => 'تتبع طلب الخدمة :number لدى :shop عبر رابطك الخاص.',
         'diagnosed' => ':shop: تم فحص جهازك :item (تذكرة :number). التكلفة التقديرية: :amount. تابع الحالة: :link',
         'ready' => ':shop: جهازك :item (تذكرة :number) جاهز للاستلام. المبلغ: :amount. تابع الحالة: :link',
         'delivered' => ':shop: تم تسليم جهازك :item (تذكرة :number). شكرًا لك!',

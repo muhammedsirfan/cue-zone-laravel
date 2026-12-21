@@ -3,7 +3,6 @@ import { XFormConditional } from "@/components/x/form/components/x-form-conditio
 import { XFormDatePicker } from "@/components/x/form/components/x-form-date-picker";
 import { XFormDropdown } from "@/components/x/form/components/x-form-dropdown";
 import { XFormInput } from "@/components/x/form/components/x-form-input";
-import { XFormPassword } from "@/components/x/form/components/x-form-password";
 import { XFormSwitch } from "@/components/x/form/components/x-form-switch";
 import { useXField } from "@/components/x/form/use-x-field";
 import { XForm } from "@/components/x/form/x-form";
@@ -30,7 +29,6 @@ type OnboardValues = {
   grace_days: string;
   admin_name: string;
   admin_email: string;
-  admin_password: string;
   first_payment: boolean;
   payment_method: string;
   payment_reference: string;
@@ -55,7 +53,6 @@ export default function OnboardVendor({
     address: "",
     admin_email: "",
     admin_name: "",
-    admin_password: "",
     contact_name: "",
     country_code: "AE",
     currency: "AED",
@@ -137,7 +134,7 @@ export default function OnboardVendor({
         </XFormSection>
 
         <XFormSection
-          description="The Vendor Admin signs in with these details and sets up the rest of the shop."
+          description="Create a private setup link on the next page so the administrator can choose a password."
           icon={<LockKeyhole />}
           title="Vendor Admin login"
         >
@@ -148,13 +145,6 @@ export default function OnboardVendor({
             name="admin_email"
             required
             type="email"
-          />
-          <XFormPassword
-            autoComplete="new-password"
-            generate
-            label="Password"
-            name="admin_password"
-            required
           />
         </XFormSection>
       </XForm>

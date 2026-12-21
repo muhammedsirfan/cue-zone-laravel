@@ -18,7 +18,7 @@ final class PlanLimits
      */
     public static function users(): array
     {
-        return ['used' => User::query()->where('vendor_id', self::vendorId())->count(), 'max' => self::plan()?->max_users];
+        return ['used' => User::query()->where('vendor_id', self::vendorId())->where('status', 1)->count(), 'max' => self::plan()?->max_users];
     }
 
     /**

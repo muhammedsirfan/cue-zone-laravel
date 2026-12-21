@@ -43,7 +43,7 @@ final class Billing
      *     name: string, industry_id: ?int, contact_name: ?string, email: ?string, phone: ?string, address: ?string,
      *     country_code: string, currency: string, timezone: string,
      *     plan_id: int, offer_id: ?int, starts_on: string, grace_days: int,
-     *     admin_name: string, admin_email: string, admin_password: string,
+     *     admin_name: string, admin_email: string, admin_password?: string,
      *     first_payment: bool, payment_method: ?string, payment_reference: ?string
      * }  $data
      */
@@ -77,7 +77,7 @@ final class Billing
             $subscription = $vendor->subscription()->create([
                 'plan_id' => $plan->id,
                 'offer_id' => $offer?->id,
-                'monthly_amount' => self::priceFor($plan, $offer),
+                'monthly_amount' => StaffPricing::amount($plan, $offer, 1),
                 'currency' => $plan->currency,
                 'starts_on' => $startsOn,
                 'trial_ends_on' => $trialEndsOn,
@@ -89,12 +89,21 @@ final class Billing
             $admin->forceFill([
                 'name' => $data['admin_name'],
                 'email' => $data['admin_email'],
-                'password' => Hash::make($data['admin_password']),
+                'password' => Hash::make($data['admin_password'] ?? \Illuminate\Support\Str::random(64)),
                 'status' => 1,
-                'email_verified_at' => now(),
+                'email_verified_at' => isset($data['admin_password']) ? now() : null,
                 'vendor_id' => $vendor->id,
             ])->save();
             $admin->assignRole(ProjectRole::VendorAdmin->value);
+            if (! isset($data['admin_password'])) {
+                DB::table('vendor_invitations')->insert([
+                    'vendor_id' => $vendor->id,
+                    'user_id' => $admin->id,
+                    'fingerprint' => self::invitationFingerprint($admin),
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            }
             VendorStarterKit::install($vendor);
 
             if ($data['first_payment']) {
@@ -114,6 +123,11 @@ final class Billing
     }
 
     /** The monthly charge for a plan, with the offer applied when given. */
+    public static function invitationFingerprint(User $user): string
+    {
+        return hash('sha256', $user->email.'|'.$user->getAuthPassword());
+    }
+
     public static function priceFor(Plan $plan, ?Offer $offer): string
     {
         return $offer instanceof Offer ? $offer->priceFor($plan) : (string) $plan->monthly_price;
@@ -199,7 +213,7 @@ final class Billing
 
         if ($notify && $stage !== null && $subscription->last_alert !== $stage) {
             $subscription->update(['last_alert' => $stage]);
-            self::alert($vendor, $subscription, $status);
+            self::alert($vendor, $subscription, $subscription->isInTrial($today) ? VendorStatus::Trial : $status);
         }
     }
 

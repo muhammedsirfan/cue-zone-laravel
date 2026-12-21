@@ -19,6 +19,8 @@ import {
 } from "@/pages/billing/_components/billing-cards";
 
 type Props = {
+  consumption: {includedChats: number; includedMinutes: number; since: string; calls: number; minutes: number; chats: number; balance: number};
+  plans: {uuid: string; name: string; current: boolean; price: string; limit: number; features: string[]}[];
   status: string;
   status_label: string;
   subscription: SubscriptionSummary | null;
@@ -29,6 +31,8 @@ type Props = {
 };
 
 export default function MySubscription({
+  plans,
+  consumption,
   status,
   status_label,
   subscription,
@@ -67,6 +71,26 @@ export default function MySubscription({
           </CardHeader>
           <CardContent className="text-sm">{howToPay}</CardContent>
         </Card>
+        <Card>
+          <CardHeader><CardTitle>Assistant usage since {consumption.since}</CardTitle></CardHeader>
+          <CardContent className="text-sm">
+            <p>{consumption.chats} chats, {consumption.calls} calls and {consumption.minutes} billed minutes</p>
+            <p>{consumption.includedChats} chats and {consumption.includedMinutes} minutes included per period</p>
+            <p>{consumption.balance} prepaid credits available</p>
+          </CardContent>
+        </Card>
+        <div className="grid gap-4 md:grid-cols-3">
+          {plans.map(plan => (
+            <Card key={plan.uuid}>
+              <CardHeader><CardTitle>{plan.name} {plan.current && <Badge>Current</Badge>}</CardTitle></CardHeader>
+              <CardContent className="space-y-2 text-sm">
+                <p>From {plan.price} per month</p>
+                <p>Up to {plan.limit} users</p>
+                <p>{plan.features.join(", ")}</p>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
         <PaymentsTable
           payments={payments}
           receiptUrl={(payment) => receipt(payment.uuid).url}

@@ -23,6 +23,21 @@ final class VendorStarterKit
             }
 
             [$key, $name, $description, $identifier, $fields] = self::typeFor($vendor->industry->name ?? '');
+            $starter = $vendor->industry?->starter;
+            if ($starter) {
+                $key = 'initial_service';
+                $name = $starter['name'];
+                $identifier = $starter['identifier'];
+                $description = $vendor->industry->description;
+                $fields = $starter['fields'];
+                $settings = \App\Models\VendorSetting::current();
+                $settings->label_sizes = [[$starter['width'], $starter['height']]];
+                $settings->save();
+                $maxRoles = $vendor->subscription?->plan?->max_roles ?? 0;
+                foreach (array_slice($starter['roles'], 0, $maxRoles) as $role) {
+                    \App\Models\VendorRole::query()->create($role);
+                }
+            }
             $type = ServiceType::query()->create(['key' => $key, 'name' => $name, 'description' => $description, 'item_identifier_label' => $identifier]);
 
             foreach ($fields as $position => $field) {

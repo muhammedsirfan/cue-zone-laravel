@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Models\VendorRole;
 use App\Models\VendorStaff;
 use App\Support\Billing\PlanLimits;
+use App\Support\Billing\StaffPricing;
 use App\Support\Tenancy\VendorContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
@@ -45,10 +46,13 @@ final class StaffController extends Controller
 
     public function store(StaffRequest $request, VendorContext $context): RedirectResponse
     {
-        PlanLimits::ensureRoomForUser();
         $data = $request->validated();
 
         DB::transaction(function () use ($data, $context): void {
+            $subscription = StaffPricing::lock($context->id());
+            if ((int) $data['status'] === 1) {
+                PlanLimits::ensureRoomForUser();
+            }
             $user = new User;
             $user->forceFill([
                 'name' => $data['name'],
@@ -61,6 +65,7 @@ final class StaffController extends Controller
             $user->assignRole(ProjectRole::VendorStaff->value);
 
             $this->saveProfile($user, $data);
+            StaffPricing::refresh($subscription);
         });
 
         Toast::success('Staff member added. Share their login with them.');
@@ -74,6 +79,11 @@ final class StaffController extends Controller
         $data = $request->validated();
 
         DB::transaction(function () use ($staff, $data): void {
+            $subscription = StaffPricing::lock($staff->vendor_id);
+            $staff->refresh();
+            if ($staff->status !== 1 && (int) $data['status'] === 1) {
+                PlanLimits::ensureRoomForUser();
+            }
             $staff->forceFill(['name' => $data['name'], 'email' => $data['email'], 'status' => (int) $data['status']]);
             if (filled($data['password'] ?? null)) {
                 $staff->password = Hash::make($data['password']);
@@ -81,6 +91,9 @@ final class StaffController extends Controller
             $staff->save();
 
             $this->saveProfile($staff, $data);
+            if ($staff->wasChanged('status')) {
+                StaffPricing::refresh($subscription);
+            }
         });
 
         Toast::success('Staff member updated.');
@@ -92,7 +105,11 @@ final class StaffController extends Controller
     {
         $this->ensureEditable($staff, $context);
 
-        $staff->delete();
+        DB::transaction(function () use ($staff): void {
+            $subscription = StaffPricing::lock($staff->vendor_id);
+            $staff->delete();
+            StaffPricing::refresh($subscription);
+        });
 
         Toast::success('Staff member removed.');
 

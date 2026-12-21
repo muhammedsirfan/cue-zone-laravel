@@ -76,7 +76,9 @@ final class TicketLinks
             return null;
         }
 
-        return $purpose === self::TRACK && $ticket->tracking_revoked_at !== null ? null : $ticket;
+        $disabled = $purpose === self::TRACK ? $ticket->tracking_revoked_at : $ticket->scan_revoked_at;
+
+        return $disabled === null ? $ticket : null;
     }
 
     public static function svg(string $url, int $size = 220): string

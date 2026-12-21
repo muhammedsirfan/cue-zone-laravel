@@ -36,6 +36,7 @@ final class DashboardController extends Controller
         GateHelper::access(FoundationEntity::Dashboard);
 
         return Inertia::render('admin/dashboard/index', [
+            'billingUrl' => request()->user()->hasRole('admin') ? route('admin.billing') : null,
             'stats' => Inertia::defer(fn (): array => $this->billingStats(), 'stats'),
             'usersTrend' => Inertia::defer(fn (): array => $this->usersTrend(), 'charts'),
             'ticketsByVendor' => Inertia::defer(fn (): array => $this->ticketsByVendor(), 'stats'),

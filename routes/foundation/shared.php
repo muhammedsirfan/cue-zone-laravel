@@ -84,6 +84,9 @@ Route::middleware('auth')->group(function (): void {
         ->middleware('throttle:table-views')
         ->name('table-views.destroy');
 
+    Route::post('internal/search/records', RecordSearchController::class)
+        ->middleware('throttle:search')->name('search.submit');
+
     Route::get('internal/search/records', RecordSearchController::class)
         ->middleware('throttle:search')
         ->name('search.records');

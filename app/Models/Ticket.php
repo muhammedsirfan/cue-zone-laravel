@@ -66,6 +66,9 @@ final class Ticket extends Model implements AuditableContract
     /** @use HasFactory<TicketFactory> */
     use Auditable, BelongsToVendor, HasFactory, HasUuid;
 
+    protected $auditExclude = ['intake_signature'];
+    protected $hidden = ['intake_signature'];
+
     /**
      * @return BelongsTo<VendorCustomer, $this>
      */

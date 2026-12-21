@@ -114,6 +114,9 @@ export default function Reports({ filters, included, report }: Props) {
   return (
     <XPage
       actions={
+        <div className="flex flex-wrap gap-2">
+        <Button render={<a href={exportMethod.url({query:{...filters, format:"csv"}})} />} variant="outline">CSV</Button>
+        <Button render={<a href={exportMethod.url({query:{...filters, format:"print"}})} target="_blank" rel="noopener" />} variant="outline">Print / PDF</Button>
         <Button
           render={
             <a href={exportMethod.url({ query: filters })}>
@@ -122,6 +125,7 @@ export default function Reports({ filters, included, report }: Props) {
           }
           variant="outline"
         />
+        </div>
       }
       description="Tickets and revenue for the period. Revenue counts delivered tickets on the day they were delivered."
       title="Reports"

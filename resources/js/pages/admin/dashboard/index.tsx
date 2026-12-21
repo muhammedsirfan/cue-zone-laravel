@@ -23,6 +23,7 @@ import {
 type StatusCount = { status: string; label: string; value: number };
 
 type DashboardProps = {
+  billingUrl: string | null;
   /** Deferred — undefined until the `stats` group resolves. */
   stats?: {
     vendors: number;
@@ -359,6 +360,7 @@ function TicketsPerVendor({
 }
 
 export default function Dashboard({
+  billingUrl,
   stats,
   usersTrend,
   ticketsByVendor,
@@ -374,6 +376,7 @@ export default function Dashboard({
       title="Dashboard"
     >
       <div className="flex flex-col gap-5">
+        {billingUrl && <a className="font-medium underline" href={billingUrl}>Billing, activity and system</a>}
         <XDeferred data="stats" fallback={<KpiFallback />}>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <KpiCard

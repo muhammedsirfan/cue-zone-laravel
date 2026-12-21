@@ -1,3 +1,4 @@
+import { IntakeSignature } from "@/components/project/intake-signature";
 import { Link, router } from "@inertiajs/react";
 import { useState } from "react";
 import { Alert, AlertDescription } from "@/components/shadcn/ui/alert";
@@ -38,6 +39,7 @@ type Customer = {
 };
 
 type Props = {
+  booking: {uuid: string; name: string; phone: string; email: string | null; problem: string; address: string | null} | null;
   serviceTypes: Option[];
   serviceType: {
     uuid: string;
@@ -64,12 +66,14 @@ type TicketValues = {
   items: ItemValues[];
   custom_fields: Record<string, unknown>;
   intake_note: string;
+  intake_signature: string;
   assigned_to: string;
   expected_delivery_on: string;
   priority: string;
 };
 
 export default function CreateTicket({
+  booking,
   serviceTypes,
   serviceType,
   customer,
@@ -102,7 +106,7 @@ export default function CreateTicket({
               onClick={() =>
                 router.get(
                   create.url({
-                    query: { customer: customer?.uuid, type: item.value },
+                    query: { booking: booking?.uuid, customer: customer?.uuid, type: item.value },
                   })
                 )
               }
@@ -127,15 +131,16 @@ export default function CreateTicket({
           recording_consent: customer.recording_consent,
         }
       : {
-          email: "",
-          name: "",
-          phone: "",
+          email: booking?.email ?? "",
+          name: booking?.name ?? "",
+          phone: booking?.phone ?? "",
           preferred_language: "en",
           recording_consent: false,
         },
     expected_delivery_on: "",
-    intake_note: "",
-    items: [{ ...NEW_ITEM }],
+    intake_signature: "",
+    intake_note: booking?.address ?? "",
+    items: [{ ...NEW_ITEM, problem: booking?.problem ?? "" }],
     priority: "normal",
     service_type_id: serviceType.uuid,
   };
@@ -143,7 +148,7 @@ export default function CreateTicket({
   return (
     <XPage breadcrumbs={breadcrumbs}>
       <XForm<TicketValues>
-        action={store.url()}
+        action={store.url({ query: { booking: booking?.uuid } })}
         defaultValues={defaults}
         method="post"
         submitLabel="Raise ticket"
@@ -222,6 +227,7 @@ export default function CreateTicket({
             name="intake_note"
             wrapperClassName="col-span-full"
           />
+          <IntakeSignature />
         </XFormSection>
       </XForm>
     </XPage>

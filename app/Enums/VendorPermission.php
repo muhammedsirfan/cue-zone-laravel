@@ -21,6 +21,9 @@ enum VendorPermission: string
     case RepairRecord = 'repair.record';
     case TestRecord = 'test.record';
     case HandoverRecord = 'handover.record';
+    case Bookings = 'booking.manage';
+    case InvoiceIssue = 'invoice.issue';
+    case InvoiceCancel = 'invoice.cancel';
     case TicketsReopen = 'tickets.reopen';
 
     /**
@@ -49,6 +52,9 @@ enum VendorPermission: string
             self::RepairRecord => 'Record repair work',
             self::TestRecord => 'Record test results',
             self::HandoverRecord => 'Record the handover',
+            self::Bookings => 'Manage bookings',
+            self::InvoiceIssue => 'Issue customer invoices',
+            self::InvoiceCancel => 'Cancel customer invoices',
             self::TicketsReopen => 'Reopen closed tickets',
         };
     }

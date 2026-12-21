@@ -49,6 +49,7 @@ final class StoreTicketRequest extends BaseFormRequest
             ...TicketItems::rules('items.*'),
             // The first item says what is wrong; the others may leave it blank.
             'items.0.problem' => ['required', 'string', 'max:4000'],
+            'intake_signature' => ['nullable', 'string', 'max:20000', 'regex:/^M[0-9ML ]+$/D'],
             'intake_note' => ['nullable', 'string', 'max:4000'],
             'assigned_to' => ['nullable', 'string', Rule::exists('users', 'uuid')->where('vendor_id', $vendorId)],
             'expected_delivery_on' => ['nullable', 'date', 'after_or_equal:'.now($context->vendor()?->timezone)->toDateString()],

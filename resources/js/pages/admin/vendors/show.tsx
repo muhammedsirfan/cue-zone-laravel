@@ -68,6 +68,7 @@ type Vendor = {
 };
 
 type Props = {
+  inviteUrl: string | null;
   vendor: Vendor;
   subscription: SubscriptionSummary | null;
   usage: PlanUsage;
@@ -107,6 +108,7 @@ function Row({ label, value }: { label: string; value: string | null }) {
 }
 
 export default function VendorShow({
+  inviteUrl,
   vendor,
   subscription,
   usage,
@@ -123,6 +125,7 @@ export default function VendorShow({
     <XPage
       actions={
         <div className="flex flex-wrap gap-2">
+          {inviteUrl && <Button render={<a href={inviteUrl} />} variant="outline">Admin invitation</Button>}
           <Button
             onClick={() =>
               details.openSheet({

@@ -15,6 +15,8 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Vendor\RecordRequest;
 use App\Http\Requests\Vendor\StoreTicketRequest;
 use App\Http\Requests\Vendor\TransitionRequest;
+use App\Models\Booking;
+use Illuminate\Support\Facades\DB;
 use App\Models\Approval;
 use App\Models\CallbackRequest;
 use App\Models\CustomField;
@@ -39,7 +41,6 @@ use App\Support\Tickets\CustomFields;
 use App\Support\Tickets\TicketIntake;
 use App\Support\Tickets\TicketItems;
 use App\Support\Tickets\TicketLinks;
-use App\Support\Tickets\TicketRecords;
 use App\Support\Tickets\TicketWorkflow;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -147,7 +148,14 @@ final class TicketController extends Controller
         $type = $types->firstWhere('uuid', $request->string('type')->value()) ?? ($types->count() === 1 ? $types->first() : null);
         $customer = $request->filled('customer') ? VendorCustomer::query()->where('uuid', $request->string('customer'))->first() : null;
 
+        $booking = null;
+        if ($request->filled('booking')) {
+            VendorAccess::authorize($request->user(), VendorPermission::Bookings);
+            $booking = Booking::query()->where('uuid', $request->query('booking'))->where('status', 'new')->firstOrFail();
+        }
+
         return Inertia::render('vendor/tickets/create', [
+            'booking' => $booking?->only(['uuid', 'name', 'phone', 'email', 'problem', 'address']),
             'serviceTypes' => $types->map(fn (ServiceType $item): array => ['label' => $item->name, 'value' => $item->uuid])->values(),
             'serviceType' => $type instanceof ServiceType ? [
                 'uuid' => $type->uuid,
@@ -170,15 +178,27 @@ final class TicketController extends Controller
         abort_if(! $type instanceof ServiceType, 422);
 
         $data = $request->validated();
-        $ticket = TicketIntake::raise($type, [
+        $payload = [
             ...$data,
             'items' => array_values($data['items']),
             'assigned_to' => filled($data['assigned_to'] ?? null) ? User::query()->where('uuid', $data['assigned_to'])->value('id') : null,
-        ], $request->user());
+        ];
+        $ticket = DB::transaction(function () use ($request, $type, $payload): Ticket {
+            $booking = null;
+            if ($request->filled('booking')) {
+                VendorAccess::authorize($request->user(), VendorPermission::Bookings);
+                $booking = Booking::query()->where('uuid', $request->query('booking'))
+                    ->where('status', 'new')->lockForUpdate()->firstOrFail();
+            }
+            $ticket = TicketIntake::raise($type, $payload, $request->user());
+            $booking?->handleOnce($request->user(), $ticket);
+
+            return $ticket;
+        });
 
         Toast::success("Ticket {$ticket->number} raised.");
 
-        return to_route('vendor.tickets.show', $ticket);
+        return to_route('vendor.tickets.show', $ticket)->with('print_labels', $ticket->uuid);
     }
 
     /** Add an item, until the repair starts. */
@@ -261,7 +281,10 @@ final class TicketController extends Controller
                 'custom_values' => $ticket->custom_fields ?? (object) [],
                 'customer' => ['uuid' => $ticket->customer->uuid, 'name' => $ticket->customer->name, 'phone' => $ticket->customer->phone, 'email' => $ticket->customer->email],
                 'items' => $ticket->items->map(fn (TicketItem $item): array => $item->toPayload())->values(),
-                'tracking_url' => TicketLinks::trackingUrl($ticket),
+                'tracking_url' => $ticket->tracking_revoked_at || ! VendorSetting::current()->tracking_enabled ? null : TicketLinks::trackingUrl($ticket),
+                'resend_url' => $ticket->customer->email && VendorAccess::allows($request->user(), VendorPermission::TicketsUpdate, $ticket) ? route('vendor.tickets.resend', $ticket) : null,
+                'links_url' => VendorAccess::allows($request->user(), VendorPermission::TicketsUpdate, $ticket) ? route('vendor.tickets.links', $ticket) : null,
+                'label_enabled' => ! $ticket->scan_revoked_at,
                 'currency' => $context->vendor()?->currency,
             ],
             'timeline' => $ticket->events->map(fn (TicketEvent $event): array => [
@@ -271,6 +294,9 @@ final class TicketController extends Controller
                 'to' => $event->to_status ? TicketStatus::from($event->to_status)->label() : null,
                 'note' => $event->note,
                 'is_public' => $event->is_public,
+                'correction_url' => $event->type === 'note' && $event->user_id === $request->user()->id
+                    && VendorAccess::allows($request->user(), VendorPermission::TicketsUpdate, $ticket)
+                    ? route('vendor.tickets.correct', [$ticket, $event->id]) : null,
                 'data' => $event->data,
                 'user' => $event->user?->name,
                 'at' => $event->created_at?->toIso8601String(),
@@ -283,6 +309,9 @@ final class TicketController extends Controller
                 'handled_at' => $callback->handled_at?->toIso8601String(),
                 'at' => $callback->created_at?->toIso8601String(),
             ]),
+            'chatUrl' => VendorSetting::current()->chat_enabled ? route('vendor.tickets.chat', $ticket) : null,
+            'promptLabels' => $request->session()->get('print_labels') === $ticket->uuid,
+            'invoiceUrl' => route('vendor.tickets.invoices.index', $ticket),
             'records' => $this->records($ticket),
             'photos' => $ticket->photos->map(fn (TicketPhoto $photo): array => [
                 'uuid' => $photo->uuid,
@@ -315,7 +344,23 @@ final class TicketController extends Controller
 
         $ticket->load(['customer', 'serviceType', 'items', 'creator']);
 
+        $document = $request->query('document', 'receipt');
+        abort_unless(in_array($document, ['receipt', 'estimate', 'handover'], true), 404);
+
+        $estimate = $document === 'estimate' ? $ticket->currentEstimate() : null;
+        $handover = $document === 'handover' ? $ticket->handovers()->first() : null;
+        abort_if($document === 'estimate' && ! $estimate, 404);
+        abort_if($document === 'handover' && ! $handover, 404);
+
         return Inertia::render('print/receipt', [
+            'currency' => $context->vendor()?->currency,
+            'estimate' => $estimate ? [
+                ...$estimate->only(['subtotal', 'tax_percent', 'tax_amount', 'total', 'created_at']),
+                'lines' => $estimate->lines->map(fn (EstimateLine $line): array => $line->only([
+                    'id', 'description', 'quantity', 'unit_price', 'line_total',
+                ]))->values(),
+            ] : null,
+            'handover' => $handover?->only(['collected_by_name', 'amount_collected', 'created_at']),
             'ticket' => [
                 'uuid' => $ticket->uuid,
                 'number' => $ticket->number,
@@ -326,12 +371,13 @@ final class TicketController extends Controller
                 'expected_delivery_on' => $ticket->expected_delivery_on?->toDateString(),
                 // The customer keeps this sheet, so a device password or PIN never goes on it.
                 'custom_fields' => array_values(array_filter(
-                    CustomFields::display($ticket->serviceType, $ticket->custom_fields),
+                    CustomFields::display($ticket->serviceType, $ticket->custom_fields, publicOnly: true),
                     fn (array $row): bool => preg_match('/password|passcode|\bpin\b/i', $row['label']) !== 1,
                 )),
                 'customer' => ['name' => $ticket->customer->name, 'phone' => $ticket->customer->phone],
                 'items' => $ticket->items->map(fn (TicketItem $item): array => $item->toPayload())->values(),
-                'qr' => TicketLinks::present($ticket, TicketLinks::TRACK),
+                'signature' => $document === 'receipt' ? $ticket->intake_signature : null,
+                'qr' => $ticket->tracking_revoked_at || ! VendorSetting::current()->tracking_enabled ? null : TicketLinks::present($ticket, TicketLinks::TRACK),
             ],
             'shop' => $this->shop($context),
         ]);
@@ -342,9 +388,14 @@ final class TicketController extends Controller
     {
         VendorAccess::authorize($request->user(), VendorPermission::TicketsView, $ticket);
 
+        abort_if($ticket->scan_revoked_at !== null, 404);
         $ticket->load(['customer', 'items']);
 
         return Inertia::render('print/label', [
+            'presets' => VendorSetting::current()->label_sizes ?? [],
+            'labelDefault' => $ticket->serviceType->label_default,
+            'brandColor' => VendorSetting::current()->brand_color ?? '#0a7d5a',
+            'logo' => VendorSetting::current()->logoUrl(),
             'ticket' => [
                 'uuid' => $ticket->uuid,
                 'number' => $ticket->number,
@@ -355,6 +406,34 @@ final class TicketController extends Controller
             ],
             'shop' => ['name' => $this->shop($context)['name'], 'phone' => $this->shop($context)['phone']],
         ]);
+    }
+
+    public function resend(Request $request, Ticket $ticket): RedirectResponse
+    {
+        VendorAccess::authorize($request->user(), VendorPermission::TicketsView, $ticket);
+        VendorAccess::authorize($request->user(), VendorPermission::TicketsUpdate, $ticket);
+        abort_unless($ticket->customer->email && ! $ticket->tracking_revoked_at && VendorSetting::current()->tracking_enabled, 422);
+        \App\Support\Tickets\TicketNotifier::emailLink($ticket, true);
+        Toast::success('Tracking email queued.');
+
+        return to_route('vendor.tickets.show', $ticket);
+    }
+
+    public function links(Request $request, Ticket $ticket): RedirectResponse
+    {
+        VendorAccess::authorize($request->user(), VendorPermission::TicketsView, $ticket);
+        VendorAccess::authorize($request->user(), VendorPermission::TicketsUpdate, $ticket);
+        $data = $request->validate(['kind' => ['required', 'in:tracking,scan'], 'action' => ['required', 'in:rotate,disable']]);
+        DB::transaction(function () use ($ticket, $request, $data): void {
+            $locked = Ticket::query()->lockForUpdate()->findOrFail($ticket->id);
+            VendorAccess::authorize($request->user(), VendorPermission::TicketsUpdate, $locked);
+            $version = $data['kind'].'_version';
+            $locked->{$version} = $locked->{$version} + 1;
+            $locked->{$data['kind'].'_revoked_at'} = $data['action'] === 'disable' ? now() : null;
+            $locked->save();
+        });
+
+        return to_route('vendor.tickets.show', $ticket);
     }
 
     public function transition(TransitionRequest $request, Ticket $ticket): RedirectResponse
@@ -376,14 +455,7 @@ final class TicketController extends Controller
         VendorAccess::authorize($user, VendorPermission::TicketsView, $ticket);
         $data = $request->validated();
 
-        match ($type) {
-            'inspection' => TicketRecords::inspect($ticket, $data['findings'], $user),
-            'estimate' => TicketRecords::estimate($ticket, array_values($data['lines']), $data['notes'] ?? null, $user),
-            'approval' => TicketRecords::approve($ticket, $data['decision'], $data['decided_by_name'], $data['channel'], $data['reason'] ?? null, $user),
-            'repair' => TicketRecords::repair($ticket, $data['notes'], $user),
-            'test' => TicketRecords::test($ticket, $data['outcome'], $data['notes'] ?? null, $user),
-            default => TicketRecords::handover($ticket, $data['collected_by_name'], isset($data['amount_collected']) ? (string) $data['amount_collected'] : null, $data['notes'] ?? null, $user),
-        };
+        \App\Support\Tickets\SaveTicketRecord::handle($ticket, $type, $data, $user);
 
         Toast::success('Saved.');
 
@@ -420,6 +492,21 @@ final class TicketController extends Controller
         Toast::success('Assignment saved.');
 
         return back();
+    }
+
+    public function correct(Request $request, Ticket $ticket, int $id): RedirectResponse
+    {
+        VendorAccess::authorize($request->user(), VendorPermission::TicketsView, $ticket);
+        VendorAccess::authorize($request->user(), VendorPermission::TicketsUpdate, $ticket);
+        $data = $request->validate(['note' => ['required', 'string', 'max:2000']]);
+        $original = $ticket->events()->where('type', 'note')->where('user_id', $request->user()->id)->findOrFail($id);
+        $ticket->events()->create([
+            'user_id' => $request->user()->id, 'type' => 'note',
+            'is_public' => $original->is_public, 'note' => 'Correction: '.$data['note'],
+            'data' => ['corrects' => $original->id],
+        ]);
+
+        return to_route('vendor.tickets.show', $ticket);
     }
 
     public function note(Request $request, Ticket $ticket): RedirectResponse

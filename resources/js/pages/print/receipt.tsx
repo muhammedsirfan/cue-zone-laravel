@@ -1,4 +1,5 @@
 import { Head } from "@inertiajs/react";
+import { useState } from "react";
 import { Printer } from "lucide-react";
 import { QrImage } from "@/components/project/qr-image";
 import { Button } from "@/components/shadcn/ui/button";
@@ -16,6 +17,26 @@ type Item = {
 };
 
 type Props = {
+  currency: string | null;
+  estimate: {
+    created_at: string;
+    subtotal: string;
+    tax_percent: string;
+    tax_amount: string;
+    total: string;
+    lines: {
+      id: number;
+      description: string;
+      quantity: string;
+      unit_price: string;
+      line_total: string;
+    }[];
+  } | null;
+  handover: {
+    created_at: string;
+    collected_by_name: string;
+    amount_collected: string | null;
+  } | null;
   ticket: {
     uuid: string;
     number: string;
@@ -27,7 +48,8 @@ type Props = {
     custom_fields: Row[];
     customer: { name: string; phone: string };
     items: Item[];
-    qr: { url: string; svg: string };
+    signature: string | null;
+    qr: { url: string; svg: string } | null;
   };
   shop: {
     name: string | null;
@@ -54,11 +76,25 @@ function Rows({ rows }: { rows: Row[] }) {
 }
 
 /** The check-in receipt the customer keeps; its QR is their tracking link. */
-export default function Receipt({ ticket, shop }: Props) {
+export default function Receipt({ ticket, shop, currency, estimate, handover }: Props) {
+  const [thermal, setThermal] = useState(false);
+  const title = estimate ? "Estimate" : handover ? "Handover note" : "Receipt";
+  const money = (amount: string) => [currency, amount].filter(Boolean).join(" ");
   return (
     <>
-      <Head title={`Receipt ${ticket.number}`} />
-      <main className="mx-auto flex min-h-svh max-w-3xl flex-col gap-6 bg-white p-8 text-black">
+      <Head title={`${title} ${ticket.number}`} />
+      <style>{thermal
+        ? "@media print { @page { margin: 0 } } .roll header, .roll section { display:flex; flex-direction:column; gap:8px } .roll footer { gap:8px } .roll * { overflow-wrap:anywhere; font-size:11px }"
+        : "@media print { @page { size: A4; margin: 12mm } }"}
+      </style>
+      <main className={`mx-auto flex flex-col bg-white text-black ${thermal ? "roll w-[80mm] gap-3 p-[4mm]" : "max-w-3xl gap-6 p-8 print:p-0"}`}>
+        <label className="print:hidden">
+          Paper{" "}
+          <select value={thermal ? "roll" : "sheet"} onChange={event => setThermal(event.target.value === "roll")}>
+            <option value="sheet">A4</option>
+            <option value="roll">80 mm thermal roll</option>
+          </select>
+        </label>
         <Button
           className="self-end print:hidden"
           onClick={() => window.print()}
@@ -86,9 +122,9 @@ export default function Receipt({ ticket, shop }: Props) {
             </div>
           </div>
           <div className="text-end text-sm">
-            <p className="text-neutral-600">Receipt · {ticket.service_type}</p>
+            <p className="text-neutral-600">{title} · {ticket.service_type}</p>
             <p className="text-lg font-bold">{ticket.number}</p>
-            <p>{formatDateTime(ticket.created_at)}</p>
+            <p>{formatDateTime(estimate?.created_at ?? handover?.created_at ?? ticket.created_at)}</p>
           </div>
         </header>
 
@@ -125,10 +161,10 @@ export default function Receipt({ ticket, shop }: Props) {
                 </div>
               ))}
             </div>
-            {ticket.custom_fields.length > 0 && (
+            {!estimate && !handover && ticket.custom_fields.length > 0 && (
               <Rows rows={ticket.custom_fields} />
             )}
-            <Rows
+            {!estimate && !handover && <Rows
               rows={[
                 {
                   label: "Expected ready",
@@ -138,18 +174,48 @@ export default function Receipt({ ticket, shop }: Props) {
                 },
                 { label: "Received by", value: ticket.created_by ?? "" },
               ]}
-            />
+            />}
           </div>
-          <div className="flex flex-col items-center gap-1 text-center text-xs">
+          {ticket.qr && <div className="flex flex-col items-center gap-1 text-center text-xs">
             <QrImage
               className="size-36"
               label={`Track ${ticket.number}`}
               svg={ticket.qr.svg}
             />
             <p>Scan to track your service</p>
-          </div>
+          </div>}
         </section>
 
+        {estimate && (
+          <section className="space-y-3 text-sm">
+            <h2 className="font-semibold">Estimated charges</h2>
+            {estimate.lines.map(line => (
+              <div key={line.id} className="flex break-inside-avoid justify-between gap-3 border-b pb-2">
+                <div>
+                  {line.description}
+                  <p className="text-neutral-600">
+                    {line.quantity} x {money(line.unit_price)}
+                  </p>
+                </div>
+                <span>{money(line.line_total)}</span>
+              </div>
+            ))}
+            <Rows rows={[
+              { label: "Subtotal", value: money(estimate.subtotal) },
+              { label: "Tax (" + estimate.tax_percent + "%)", value: money(estimate.tax_amount) },
+              { label: "Estimated total", value: money(estimate.total) },
+            ]} />
+          </section>
+        )}
+        {handover && (
+          <Rows rows={[
+            { label: "Collected by", value: handover.collected_by_name },
+            {
+              label: "Amount collected",
+              value: handover.amount_collected === null ? "Unrecorded" : money(handover.amount_collected),
+            },
+          ]} />
+        )}
         {shop.terms && (
           <section className="border-t pt-4 text-xs whitespace-pre-line">
             {shop.terms}
@@ -157,7 +223,15 @@ export default function Receipt({ ticket, shop }: Props) {
         )}
 
         <footer className="mt-8 grid grid-cols-2 gap-12 text-sm">
-          <p className="border-t pt-2">Customer signature</p>
+          <div>
+            {ticket.signature && (
+              <svg viewBox="0 0 400 120" className="max-h-20">
+                <title>Intake signature</title>
+                <path d={ticket.signature} fill="none" stroke="black" strokeWidth="2" />
+              </svg>
+            )}
+            <p className="border-t pt-2">Customer signature</p>
+          </div>
           <p className="border-t pt-2">For {shop.name}</p>
         </footer>
       </main>

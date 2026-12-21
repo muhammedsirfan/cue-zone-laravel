@@ -66,6 +66,7 @@ final class SubscriptionAlert extends Notification implements ShouldQueue
         $prefix = $this->forPlatform ? $this->vendor->name.': ' : '';
 
         return $prefix.match ($this->status) {
+            VendorStatus::Trial => 'Your trial is ending soon',
             VendorStatus::Overdue => 'Subscription payment overdue',
             VendorStatus::Suspended => 'Account suspended for non-payment',
             default => 'Subscription payment due soon',
@@ -78,6 +79,7 @@ final class SubscriptionAlert extends Notification implements ShouldQueue
         $due = $this->subscription->renews_on->format('j M Y');
 
         return match ($this->status) {
+            VendorStatus::Trial => "Your trial ends on {$this->subscription->trial_ends_on->format('j M Y')}. The first payment of {$amount} is due on {$due}.",
             VendorStatus::Overdue => "The monthly charge of {$amount} was due on {$due}. Please pay before {$this->subscription->graceEndsOn()->format('j M Y')} to avoid suspension.",
             VendorStatus::Suspended => "The monthly charge of {$amount} due on {$due} was not received, so the account is suspended. It reopens as soon as the payment is recorded.",
             default => "The monthly charge of {$amount} is due on {$due}.",

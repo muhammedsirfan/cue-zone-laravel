@@ -7,6 +7,7 @@ use App\Enums\ProjectRole;
 use App\Enums\TicketResolution;
 use App\Enums\TicketStatus;
 use App\Enums\VendorPermission;
+use App\Models\CustomerInvoice;
 use App\Models\ServiceType;
 use App\Models\Ticket;
 use App\Models\TicketItem;
@@ -145,6 +146,10 @@ it('walks a ticket from intake to handover through the screens', function (): vo
 
     $this->actingAs($this->admin);
     $move('inspection')->assertSessionHasNoErrors();
+    $print = fn (string $document): TestResponse => $this->get(route('vendor.tickets.receipt', ['ticket' => $ticket, 'document' => $document]));
+    $print('estimate')->assertNotFound();
+    $print('handover')->assertNotFound();
+
     $move('estimate')->assertSessionHasErrors(['status' => 'Record the inspection findings first.']);
     $record('inspection', ['findings' => 'Bad panel'])->assertSessionHasNoErrors();
     $move('estimate')->assertSessionHasNoErrors();
@@ -181,6 +186,11 @@ it('walks a ticket from intake to handover through the screens', function (): vo
         ->where('records.estimate.total', '250.20')
         ->where('records.handover.collected_by_name', 'Ravi')
         ->where('forms', []));
+
+    $print('estimate')->assertInertia(fn (Assert $page): Assert => $page
+        ->component('print/receipt')->where('estimate.total', '250.20')->missing('estimate.notes')->where('handover', null));
+    $print('handover')->assertInertia(fn (Assert $page): Assert => $page
+        ->component('print/receipt')->where('handover.collected_by_name', 'Ravi')->missing('handover.notes')->where('estimate', null));
 });
 
 it('saves nothing while a form is only being validated as the user types', function (): void {
@@ -436,4 +446,36 @@ it('keeps priority from intake and filters the list by state', function (): void
     foreach (['state' => 'overdue', 'priority' => 'urgent'] as $key => $value) {
         $this->get(route('vendor.tickets.index', ['filter' => [$key => $value]]))->assertInertia($filtered($key));
     }
+});
+
+it('numbers invoices per shop and only permits a replacement after cancellation', function (): void {
+    $ticket = inVendor($this->vendor, function (): Ticket {
+        VendorSetting::current()->update(['tax_percent' => 5]);
+
+        return Ticket::factory()->create();
+    });
+    $this->actingAs($this->admin);
+    $index = route('vendor.tickets.invoices.index', $ticket);
+    $settings = route('vendor.tickets.invoices.settings', $ticket);
+    $data = [
+        'customer' => 'Ravi',
+        'lines' => [['description' => 'Labour', 'quantity' => '1.50', 'unit_price' => '10.01']],
+        'total' => '0.01',
+    ];
+
+    $this->post($index, $data)->assertForbidden();
+    $this->put($settings, ['enabled' => 1])->assertRedirect($index);
+    $this->post($index, $data)->assertRedirect();
+    $invoice = inVendor($this->vendor, fn () => CustomerInvoice::query()->sole());
+    $show = route('vendor.tickets.invoices.show', [$ticket, $invoice->id]);
+    $this->get($show)->assertOk()->assertSee('INV-0001')->assertSee('15.77');
+    $this->post($index, $data)->assertSessionHasErrors('lines');
+
+    $cancel = route('vendor.tickets.invoices.cancel', [$ticket, $invoice->id]);
+    $this->post($cancel)->assertSessionHasErrors('reason');
+    $this->post($cancel, ['reason' => 'Correction'])->assertRedirect($index);
+    $this->post($index, $data)->assertRedirect();
+    $this->put($settings, ['enabled' => 0])->assertRedirect($index);
+    $this->get($index)->assertOk()->assertSee('INV-0002')->assertSee('INV-0001');
+    $this->get($show)->assertOk()->assertSee('Cancelled on');
 });

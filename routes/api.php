@@ -8,3 +8,5 @@ declare(strict_types=1);
  */
 
 require __DIR__.'/foundation/api.php';
+
+require __DIR__.'/panels/staff-api.php';

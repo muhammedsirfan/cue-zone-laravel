@@ -76,6 +76,6 @@ final class ServiceType extends Model implements AuditableContract
      */
     protected function casts(): array
     {
-        return ['status' => 'integer'];
+        return ['status' => 'integer', 'label_default' => 'array'];
     }
 }

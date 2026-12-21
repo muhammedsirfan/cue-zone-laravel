@@ -5,8 +5,7 @@ declare(strict_types=1);
 namespace App\Enums;
 
 /**
- * Features a plan can switch on. AI voice is listed so plans can carry it, but
- * it stays locked until the AI voice phase ships.
+ * Features a plan can switch on.
  */
 enum PlanFeature: string
 {
@@ -14,6 +13,7 @@ enum PlanFeature: string
     case Whatsapp = 'whatsapp';
     case Reports = 'reports';
     case CustomBranding = 'custom_branding';
+    case AiChat = 'ai_chat';
     case AiVoice = 'ai_voice';
 
     /**
@@ -35,12 +35,13 @@ enum PlanFeature: string
             self::Whatsapp => 'WhatsApp notifications',
             self::Reports => 'Reports',
             self::CustomBranding => 'Custom branding',
-            self::AiVoice => 'AI voice (coming later)',
+            self::AiChat => 'AI chat',
+            self::AiVoice => 'AI voice',
         };
     }
 
     public function isAvailable(): bool
     {
-        return $this !== self::AiVoice;
+        return true;
     }
 }

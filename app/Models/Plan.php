@@ -74,6 +74,7 @@ final class Plan extends Model implements AuditableContract
             'max_users' => 'integer',
             'max_roles' => 'integer',
             'trial_days' => 'integer',
+            'staff_bands' => 'array',
             'features' => 'array',
             'status' => 'integer',
         ];

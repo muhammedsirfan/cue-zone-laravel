@@ -131,6 +131,10 @@ final class AddContentSecurityPolicy
         /** @var array<string, array<int, string>> $directives */
         $directives = config('security.csp.directives', []);
 
+        if (request()->routeIs('assistant.open', 'booking.create')) {
+            $directives['connect-src'][] = 'wss://generativelanguage.googleapis.com';
+        }
+
         $directives['script-src'][] = "'nonce-{$nonce}'";
 
         foreach ((array) config('security.csp.extra', []) as $name => $sources) {

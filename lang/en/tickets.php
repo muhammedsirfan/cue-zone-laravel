@@ -46,6 +46,7 @@ return [
         'language' => 'العربية',
     ],
     'message' => [
+        'tracking_link' => 'Track your service request :number at :shop using your private link.',
         'diagnosed' => ':shop: your :item (ticket :number) has been checked. Estimated cost: :amount. Track it: :link',
         'ready' => ':shop: your :item (ticket :number) is ready for pickup. Amount: :amount. Track it: :link',
         'delivered' => ':shop: your :item (ticket :number) has been delivered. Thank you!',

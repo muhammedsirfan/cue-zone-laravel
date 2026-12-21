@@ -66,6 +66,8 @@ final class TicketNotifier
 
         if (in_array($to, self::CUSTOMER_STATUSES, true)) {
             self::customer($ticket, $to);
+        } elseif (VendorSetting::current()->all_steps) {
+            self::customer($ticket, $to, 'tracking_link');
         }
     }
 
@@ -109,15 +111,25 @@ final class TicketNotifier
         return $admins->push($assignee)->filter()->unique('id')->values();
     }
 
-    private static function customer(Ticket $ticket, TicketStatus $to, ?string $key = null): void
+    public static function emailLink(Ticket $ticket, bool $manual = false): void
     {
+        self::customer($ticket, $ticket->status, 'tracking_link', $manual);
+    }
+
+    private static function customer(Ticket $ticket, TicketStatus $to, ?string $key = null, bool $manual = false): void
+    {
+        if ($ticket->tracking_revoked_at || ! (VendorSetting::current()->tracking_enabled ?? true)) {
+            return;
+        }
         $ticket->loadMissing(['customer', 'vendor.subscription.plan']);
         $vendor = $ticket->vendor;
         $customer = $ticket->customer;
         $plan = $vendor->subscription?->plan;
-        $sms = $plan?->hasFeature(PlanFeature::Sms) === true;
+        $settings = VendorSetting::current();
+        $email = $manual || $settings->email_updates ? $customer->email : null;
+        $sms = $settings->sms_updates && $key !== 'tracking_link' && $plan?->hasFeature(PlanFeature::Sms) === true;
 
-        if (! $sms && blank($customer->email)) {
+        if (! $sms && blank($email)) {
             return;
         }
 
@@ -139,7 +151,11 @@ final class TicketNotifier
             'status' => $to->value,
             'template' => $key,
             'phone' => $sms ? $customer->phone : null,
-            'email' => $customer->email,
+            'email' => $email,
+            'vendor_id' => $ticket->vendor_id,
+            'ticket_id' => $ticket->id,
+            'tracking_version' => $ticket->tracking_version,
+            'event_key' => $manual ? (string) \Illuminate\Support\Str::uuid() : $key.'-'.$to->value.'-'.$ticket->stage_seq,
             'shop' => VendorSetting::current()->display_name ?: $vendor->name,
             'number' => $ticket->number,
             'item' => $ticket->item_summary,

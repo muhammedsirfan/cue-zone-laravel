@@ -102,7 +102,7 @@ final class VendorController extends Controller
             'payment_reference' => $data['payment_reference'] ?? null,
         ], $request->user());
 
-        Toast::success('Vendor onboarded. Share the Vendor Admin login with them.');
+        Toast::success('Vendor created. Use Admin invitation to set up the first login.');
 
         return to_route('admin.vendors.show', $vendor);
     }
@@ -116,6 +116,8 @@ final class VendorController extends Controller
         $subscription = $vendor->subscription;
 
         return Inertia::render('admin/vendors/show', [
+            'inviteUrl' => request()->user()->hasRole('admin') && \Illuminate\Support\Facades\DB::table('vendor_invitations')
+                ->where('vendor_id', $vendor->id)->whereNull('accepted_at')->exists() ? route('admin.invite', $vendor) : null,
             'vendor' => [
                 'uuid' => $vendor->uuid,
                 'name' => $vendor->name,

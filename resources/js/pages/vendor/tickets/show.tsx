@@ -63,11 +63,15 @@ type Ticket = {
   custom_fields: Answer[];
   customer: { uuid: string; name: string; phone: string; email: string | null };
   items: Item[];
-  tracking_url: string;
+  tracking_url: string | null;
+  resend_url: string | null;
+  links_url: string | null;
+  label_enabled: boolean;
   currency: string | null;
 };
 
 type Event = {
+  correction_url: string | null;
   id: number;
   type: string;
   from: string | null;
@@ -134,6 +138,9 @@ type Props = {
   ticket: Ticket;
   timeline: Event[];
   callbacks: Callback[];
+  chatUrl: string | null;
+  promptLabels: boolean;
+  invoiceUrl: string;
   records: Records;
   photos: Photo[];
   photoKinds: Option[];
@@ -305,6 +312,9 @@ function WorkDone({
 }
 
 export default function ShowTicket({
+  chatUrl,
+  promptLabels,
+  invoiceUrl,
   ticket,
   timeline,
   callbacks,
@@ -353,6 +363,12 @@ export default function ShowTicket({
       ]}
       description={`${ticket.service_type} · received ${formatDateTime(ticket.created_at)}${ticket.created_by ? ` by ${ticket.created_by}` : ""}`}
     >
+      {promptLabels && ticket.label_enabled && (
+        <div className="mb-3 flex items-center justify-between gap-4 rounded-lg border p-4">
+          <span>Ticket created. Attach a label to each item.</span>
+          <Button render={<a href={printLabel.url(ticket.uuid)} target="_blank" rel="noopener" />}>Print labels</Button>
+        </div>
+      )}
       <XFormSheet
         action={transition.url(ticket.uuid)}
         method="post"
@@ -528,6 +544,14 @@ export default function ShowTicket({
                       </p>
                     )}
                     <p className="text-muted-foreground text-xs">
+                      {event.correction_url && (
+                        <button className="me-3 underline" type="button" onClick={() => {
+                          const note = window.prompt("Append a correction. The original remains visible.", event.note ?? "");
+                          if (note?.trim() && event.correction_url) {
+                            router.post(event.correction_url, {note}, {preserveScroll: true});
+                          }
+                        }}>Correct note</button>
+                      )}
                       {formatDateTime(event.at)}
                       {event.user ? ` · ${event.user}` : ""}
                     </p>
@@ -635,6 +659,20 @@ export default function ShowTicket({
                 >
                   Receipt
                 </Button>
+                {chatUrl && (
+                  <Button render={<a href={chatUrl} />} size="sm" variant="outline">
+                    Messages
+                  </Button>
+                )}
+                <Button render={<a href={invoiceUrl} />} size="sm" variant="outline">
+                  Invoices
+                </Button>
+                {(["estimate", "handover"] as const).map(document => records[document] && (
+                  <Button key={document} render={<a href={receipt.url(ticket.uuid,{query:{document}})} rel="noopener" target="_blank"/>} size="sm" variant="outline">
+                    {document === "estimate" ? "Estimate" : "Handover note"}
+                  </Button>
+                ))}
+                {ticket.label_enabled && (
                 <Button
                   render={
                     <a
@@ -648,17 +686,43 @@ export default function ShowTicket({
                 >
                   Label
                 </Button>
+                )}
               </div>
               <div>
                 <p className="text-muted-foreground">Customer tracking link</p>
-                <a
+                {ticket.tracking_url ? <a
                   className="break-all underline"
                   href={ticket.tracking_url}
                   rel="noopener"
                   target="_blank"
                 >
                   {ticket.tracking_url}
-                </a>
+                </a> : <p>Tracking disabled</p>}
+                {ticket.tracking_url && ticket.resend_url && (
+                  <Button size="sm" variant="outline" onClick={() => {
+                    if (ticket.resend_url && window.confirm("Send the tracking link to the customer's saved email?")) {
+                      router.post(ticket.resend_url, {}, {preserveScroll: true});
+                    }
+                  }}>Email tracking link</Button>
+                )}
+                {ticket.links_url && (
+                  <details className="mt-3">
+                    <summary>Manage QR links</summary>
+                    <p className="py-2">Replacing or disabling a link invalidates every printed copy of that code.</p>
+                    {(["tracking", "scan"] as const).map(kind => (
+                      <div className="mt-2 flex flex-wrap items-center gap-2" key={kind}>
+                        <span>{kind === "scan" ? "Staff label" : "Customer link"}</span>
+                        {["rotate", "disable"].map(action => (
+                          <Button key={action} size="sm" variant="outline" onClick={() => {
+                            if (ticket.links_url && window.confirm("Invalidate the old " + kind + " code?")) {
+                              router.post(ticket.links_url, {kind, action}, {preserveScroll: true});
+                            }
+                          }}>{action === "rotate" ? "Replace" : "Disable"}</Button>
+                        ))}
+                      </div>
+                    ))}
+                  </details>
+                )}
               </div>
             </CardContent>
           </Card>

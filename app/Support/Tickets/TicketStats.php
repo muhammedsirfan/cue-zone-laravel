@@ -36,6 +36,7 @@ final readonly class TicketStats
         $overdue = fn (): Builder => $open()->whereNotNull('expected_delivery_on')->where('expected_delivery_on', '<', $today->toDateString());
 
         return [
+            'queue' => $this->queue($today),
             'open' => (int) $byStatus->sum(),
             'overdue' => $overdue()->count(),
             'ready' => (int) ($byStatus[TicketStatus::Handover->value] ?? 0),
@@ -97,9 +98,39 @@ final readonly class TicketStats
                 'turnaroundDays' => $turnaround === null ? null : round((float) $turnaround / 24, 1),
                 'currency' => $this->vendor->currency,
             ],
+            'voiceSeconds' => (int) \App\Models\CallSession::query()->whereBetween('created_at', [$start, $end])->sum('duration_seconds'),
             'series' => array_values($series),
             'technicians' => $this->breakdown($received, $delivered, 'assigned_to', fn (array $ids): array => User::query()->whereIn('id', $ids)->pluck('name', 'id')->all(), 'Unassigned'),
             'serviceTypes' => $this->breakdown($received, $delivered, 'service_type_id', fn (array $ids): array => ServiceType::query()->whereIn('id', $ids)->pluck('name', 'id')->all(), '—'),
+        ];
+    }
+
+    private function queue(CarbonImmutable $today): array
+    {
+        $user = $this->viewer;
+        $title = match (true) {
+            ! $user || VendorAccess::isVendorAdmin($user) => 'Business health',
+            VendorAccess::scope($user, VendorPermission::TicketsView) === AccessScope::Assigned => 'My jobs',
+            VendorAccess::allows($user, VendorPermission::TicketsCreate) => 'Front desk',
+            default => 'Shop floor',
+        };
+        $jobs = $this->tickets()->whereNull('closed_at');
+        if ($title === 'Front desk') {
+            $jobs->whereIn('status', ['intake', 'approval', 'handover']);
+        } elseif ($title === 'Shop floor') {
+            $jobs->whereIn('status', ['inspection', 'estimate', 'repair', 'testing']);
+        }
+
+        return [
+            'title' => $title,
+            'jobs' => $jobs->orderByRaw('expected_delivery_on IS NULL')->orderBy('expected_delivery_on')
+                ->oldest('created_at')->limit(8)->get()->map(fn (Ticket $ticket) => [
+                    'uuid' => $ticket->uuid,
+                    'number' => $ticket->number,
+                    'status' => $ticket->status->label(),
+                    'held' => $ticket->on_hold,
+                    'days' => (int) $ticket->created_at->copy()->setTimezone($this->vendor->timezone)->startOfDay()->diffInDays($today),
+                ])->all(),
         ];
     }
 

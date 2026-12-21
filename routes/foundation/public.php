@@ -23,11 +23,8 @@ Route::get('/', function (Request $request) {
         return to_route($request->user()->homeRoute());
     }
 
-    return Inertia::render('auth/login', [
-        'canResetPassword' => Route::has('password.request') && config('security.staff_password_reset'),
-        'status' => $request->session()->get('status'),
-        'captcha' => CaptchaSettings::widget(CaptchaSettings::STAFF),
-        'codeSignIn' => Panels::signInWithCode(),
+    return view('front', [
+        'plans' => \App\Models\Plan::query()->where('status', 1)->orderBy('monthly_price')->get(),
     ]);
 })->name('home');
 

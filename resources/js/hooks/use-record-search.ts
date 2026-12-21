@@ -7,6 +7,7 @@ export type RecordSearchGroup = {
 };
 
 export const MIN_RECORD_SEARCH_LENGTH = 2;
+const XSRF = /(?:^|;\s*)XSRF-TOKEN=([^;]*)/u;
 const DEBOUNCE_MS = 200;
 
 export function useRecordSearch(query: string): {
@@ -30,10 +31,15 @@ export function useRecordSearch(query: string): {
     const timer = setTimeout(async () => {
       let groups: RecordSearchGroup[] = [];
       try {
-        const response = await fetch(records.url({ query: { q: term } }), {
+        const token = document.cookie.match(XSRF)?.[1];
+        const response = await fetch(records.url(), {
+          method: "POST",
+          body: JSON.stringify({ q: term }),
           credentials: "same-origin",
           headers: {
             Accept: "application/json",
+            "Content-Type": "application/json",
+            "X-XSRF-TOKEN": token ? decodeURIComponent(token) : "",
             "X-Requested-With": "XMLHttpRequest",
           },
           signal: controller.signal,

@@ -36,6 +36,8 @@ final class TrackingController extends Controller
 
         return $context->run($ticket->vendor, fn (): Response => Inertia::render('public/tracking', [
             'token' => $token,
+            'assistantUrl' => \App\Support\Voice\WebAssistant::features($ticket)['chat'] ? route('assistant.open', $token) : null,
+            'chatUrl' => VendorSetting::current()->chat_enabled ? route('tracking.chat', $token) : null,
             'locale' => $locale,
             'copy' => trans('tickets.status_page', [], $locale),
             'shop' => $this->shop($ticket),
@@ -89,6 +91,8 @@ final class TrackingController extends Controller
         // A suspended or closed shop's links go quiet with it.
         abort_if(! $ticket instanceof Ticket || $ticket->vendor?->status->allowsSignIn() !== true, 404);
 
+        abort_unless(app(VendorContext::class)->run($ticket->vendor, fn () => VendorSetting::current()->tracking_enabled ?? true), 404);
+
         return $ticket;
     }
 
@@ -115,6 +119,8 @@ final class TrackingController extends Controller
             'phone' => $settings->phone ?: $ticket->vendor?->phone,
             'address' => $settings->address ?: $ticket->vendor?->address,
             'logo' => $settings->logoUrl(),
+            'website' => $settings->website ?? null,
+            'color' => $settings->brand_color,
         ];
     }
 
@@ -123,6 +129,8 @@ final class TrackingController extends Controller
      */
     private function present(Ticket $ticket, string $locale): array
     {
+        $preferences = VendorSetting::current();
+        $names = $locale === 'en' ? $preferences->step_names : [];
         $ticket->load([
             'serviceType',
             'items',
@@ -135,18 +143,18 @@ final class TrackingController extends Controller
         return [
             'number' => $ticket->number,
             'status' => $ticket->status->value,
-            'status_label' => $ticket->status->customerLabel($locale),
+            'status_label' => $names[$ticket->status->value] ?? $ticket->status->customerLabel($locale),
             'step' => $ticket->status->step(),
             'steps' => collect(TicketStatus::cases())
                 ->reject(fn (TicketStatus $status): bool => $status === TicketStatus::Cancelled)
-                ->map(fn (TicketStatus $status): string => $status->customerLabel($locale))->values(),
+                ->map(fn (TicketStatus $status): string => $names[$status->value] ?? $status->customerLabel($locale))->values(),
             'on_hold' => $ticket->on_hold,
-            'problem' => $ticket->problem,
+            'problem' => $preferences->show_items ? $ticket->problem : '',
             'service_type' => $ticket->serviceType->name,
-            'items' => $ticket->items->map(fn (TicketItem $item): array => ['label' => $item->label(), 'problem' => $item->problem])->values(),
-            'details' => CustomFields::display($ticket->serviceType, $ticket->custom_fields, publicOnly: true),
+            'items' => ! $preferences->show_items ? [] : $ticket->items->map(fn (TicketItem $item): array => ['label' => $item->label(), 'problem' => $item->problem])->values(),
+            'details' => ! $preferences->show_items ? [] : CustomFields::display($ticket->serviceType, $ticket->custom_fields, publicOnly: true),
             'received_on' => $ticket->created_at?->toIso8601String(),
-            'expected_delivery_on' => $ticket->expected_delivery_on?->toDateString(),
+            'expected_delivery_on' => ! $preferences->show_delivery ? null : $ticket->expected_delivery_on?->toDateString(),
             'estimate' => $ticket->status === TicketStatus::Approval && $ticket->estimated_cost !== null ? "{$currency} {$ticket->estimated_cost}" : null,
             'amount_due' => $ticket->status === TicketStatus::Handover && $amountDue !== null ? "{$currency} {$amountDue}" : null,
             'can_decide' => $ticket->awaitsCustomerDecision(),
@@ -155,14 +163,14 @@ final class TrackingController extends Controller
             'can_request_callback' => $ticket->isOpen(),
             'callback_pending' => (bool) $ticket->getAttribute('callback_pending'),
             // Only notes staff marked for the customer; internal notes never reach this page.
-            'notes' => $ticket->publicNotes->map(fn (TicketEvent $event): array => [
+            'notes' => ! $preferences->show_notes ? [] : $ticket->publicNotes->map(fn (TicketEvent $event): array => [
                 'id' => $event->id,
                 'note' => (string) $event->note,
                 'at' => $event->created_at?->toIso8601String(),
             ])->values(),
             'history' => $ticket->events->reverse()->map(fn (TicketEvent $event): array => [
                 'id' => $event->id,
-                'status' => TicketStatus::from((string) $event->to_status)->customerLabel($locale),
+                'status' => $names[$event->to_status] ?? TicketStatus::from((string) $event->to_status)->customerLabel($locale),
                 'at' => $event->created_at?->toIso8601String(),
             ])->values(),
         ];

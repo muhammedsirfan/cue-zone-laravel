@@ -33,14 +33,29 @@ final class ReportController extends Controller
         ]);
     }
 
-    public function export(Request $request, VendorContext $context): BinaryFileResponse
+    public function export(Request $request, VendorContext $context): BinaryFileResponse|\Illuminate\View\View|\Symfony\Component\HttpFoundation\StreamedResponse
     {
         $vendor = $this->vendor($context);
         abort_unless($this->included($vendor), 403, 'Your plan does not include reports.');
         [$from, $to, $group] = $this->period($request, $vendor);
 
+        $report = new TicketStats($vendor)->report($from, $to, $group);
+        if ($request->query('format') === 'print') {
+            return view('service-report', compact('vendor', 'report', 'from', 'to'));
+        }
+        if ($request->query('format') === 'csv') {
+            return response()->streamDownload(function () use ($report): void {
+                $stream = fopen('php://output', 'w');
+                fputcsv($stream, ['Period', 'Received', 'Delivered', 'Revenue', 'Currency'], escape: '');
+                foreach ($report['series'] as $row) {
+                    fputcsv($stream, [...array_values($row), $report['totals']['currency']], escape: '');
+                }
+                fclose($stream);
+            }, 'service-report.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+        }
+
         return Excel::download(
-            new VendorReportExport(new TicketStats($vendor)->report($from, $to, $group)),
+            new VendorReportExport($report),
             "report-{$from->toDateString()}-to-{$to->toDateString()}.xlsx",
         );
     }

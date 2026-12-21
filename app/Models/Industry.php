@@ -42,6 +42,6 @@ final class Industry extends Model implements AuditableContract
      */
     protected function casts(): array
     {
-        return ['status' => 'integer'];
+        return ['status' => 'integer', 'starter' => 'array'];
     }
 }

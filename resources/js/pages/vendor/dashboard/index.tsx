@@ -28,6 +28,10 @@ import { formatDate } from "@/lib/datetime";
 import { TicketStatusBadge } from "../tickets/_components/ticket-status-badge";
 
 type Stats = {
+  queue: {
+    title: string;
+    jobs: { uuid: string; number: string; status: string; held: boolean; days: number }[];
+  };
   open: number;
   overdue: number;
   ready: number;
@@ -47,6 +51,7 @@ type Stats = {
 };
 
 type Props = {
+  tools: Record<string, string>;
   vendor: { name: string; status: string } | null;
   userName: string | null;
   /** Deferred. */
@@ -66,7 +71,7 @@ function StatsFallback() {
   );
 }
 
-export default function VendorDashboard({ vendor, userName, stats }: Props) {
+export default function VendorDashboard({ tools, vendor, userName, stats }: Props) {
   if (vendor === null) {
     return (
       <XPage title="Vendor dashboard">
@@ -83,8 +88,28 @@ export default function VendorDashboard({ vendor, userName, stats }: Props) {
       description={userName ? `Welcome, ${userName}` : undefined}
       title={vendor.name}
     >
+      <nav className="flex flex-wrap gap-3">
+        {Object.entries(tools).map(([name, url]) => (
+          <a className="rounded-md border px-4 py-2 text-sm font-medium hover:bg-muted" key={name} href={url}>{name}</a>
+        ))}
+      </nav>
       <XDeferred data="stats" fallback={<StatsFallback />}>
         <div className="flex flex-col gap-4">
+          {stats?.queue && (
+            <Card>
+              <CardHeader><CardTitle>{stats.queue.title}</CardTitle></CardHeader>
+              <CardContent className="divide-y">
+                {stats.queue.jobs.length === 0 && <p>No open jobs in this queue.</p>}
+                {stats.queue.jobs.map(job => (
+                  <Link key={job.uuid} href={show.url(job.uuid)} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
+                    <strong>{job.number}</strong>
+                    <span>{job.status}{job.held ? " ? On hold" : ""}</span>
+                    <span>{job.days ? job.days + " days waiting" : "Received today"}</span>
+                  </Link>
+                ))}
+              </CardContent>
+            </Card>
+          )}
           <div className={STAT_GRID}>
             <XStatCard
               description="Not yet delivered or cancelled"
